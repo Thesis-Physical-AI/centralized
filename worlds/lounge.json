@@ -1,0 +1,219 @@
+{
+  "id": "lounge",
+  "name": "PuppyPi Lounge",
+  "description": "A one-room lounge scene for testing PuppyPi navigation, visual search, and inspection in Isaac Sim.",
+  "notes": "The bed, television, locker, laptop, and remote are fixed primitive props, not manipulable objects. The key is intentionally absent from the Isaac Sim scene to demonstrate blocked search and feedback-driven recovery. Use only navigation, search, and inspection goals; manipulation is not implemented.",
+  "samples": [
+    "Find the laptop in the lounge.",
+    "Find the remote in the lounge.",
+    "Inspect the bed and television.",
+    "Go to the locker and inspect it.",
+    "Find the key in the lounge, then inspect the bed."
+  ],
+  "sim": {
+    "room": {
+      "size": [
+        4.0,
+        4.0
+      ],
+      "wall_height": 0.25,
+      "wall_color": [
+        0.75,
+        0.75,
+        0.72
+      ]
+    },
+    "robot_start": [
+      0.0,
+      -1.2,
+      90.0
+    ],
+    "entities": {
+      "lounge": {
+        "approach": null
+      },
+      "bed": {
+        "description": "a green bed",
+        "position": [
+          -0.9,
+          0.7,
+          0.1
+        ],
+        "approach": [
+          -0.15,
+          0.7,
+          180.0
+        ],
+        "shape": {
+          "type": "box",
+          "size": [
+            0.75,
+            0.95,
+            0.2
+          ],
+          "color": [
+            0.18,
+            0.48,
+            0.28
+          ]
+        }
+      },
+      "laptop": {
+        "description": "a dark gray laptop",
+        "position": [
+          -0.9,
+          0.7,
+          0.2225
+        ],
+        "approach": null,
+        "shape": {
+          "type": "box",
+          "size": [
+            0.24,
+            0.17,
+            0.025
+          ],
+          "color": [
+            0.16,
+            0.18,
+            0.2
+          ]
+        }
+      },
+      "television": {
+        "description": "a black television screen",
+        "position": [
+          1.05,
+          0.85,
+          0.2
+        ],
+        "approach": [
+          0.35,
+          0.85,
+          0.0
+        ],
+        "shape": {
+          "type": "box",
+          "size": [
+            0.12,
+            0.55,
+            0.4
+          ],
+          "color": [
+            0.06,
+            0.07,
+            0.08
+          ]
+        }
+      },
+      "remote": {
+        "description": "a small orange remote",
+        "position": [
+          1.05,
+          0.85,
+          0.4125
+        ],
+        "approach": null,
+        "shape": {
+          "type": "box",
+          "size": [
+            0.13,
+            0.05,
+            0.025
+          ],
+          "color": [
+            0.92,
+            0.36,
+            0.04
+          ]
+        }
+      },
+      "locker": {
+        "description": "a tall blue locker",
+        "position": [
+          1.0,
+          -0.95,
+          0.28
+        ],
+        "approach": [
+          0.35,
+          -0.95,
+          0.0
+        ],
+        "shape": {
+          "type": "box",
+          "size": [
+            0.42,
+            0.42,
+            0.56
+          ],
+          "color": [
+            0.08,
+            0.24,
+            0.7
+          ]
+        }
+      },
+      "key": {
+        "description": "a small yellow key",
+        "present_in_sim": false,
+        "position": [
+          -1.0,
+          -0.95,
+          0.03
+        ],
+        "approach": null,
+        "shape": {
+          "type": "box",
+          "size": [
+            0.12,
+            0.04,
+            0.02
+          ],
+          "color": [
+            0.95,
+            0.78,
+            0.08
+          ]
+        }
+      }
+    }
+  },
+  "world": {
+    "entities": {
+      "lounge": {
+        "kind": "room"
+      },
+      "bed": {
+        "kind": "surface",
+        "in": "lounge"
+      },
+      "laptop": {
+        "kind": "object",
+        "in": "bed"
+      },
+      "television": {
+        "kind": "surface",
+        "in": "lounge"
+      },
+      "remote": {
+        "kind": "object",
+        "in": "television"
+      },
+      "locker": {
+        "kind": "container",
+        "in": "lounge"
+      },
+      "key": {
+        "kind": "object",
+        "in": "lounge"
+      }
+    },
+    "open": [],
+    "robots": {
+      "puppypi_1": {
+        "at": "lounge"
+      }
+    }
+  }
+}

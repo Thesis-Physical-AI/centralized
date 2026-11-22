@@ -177,6 +177,17 @@ class DashboardTests(unittest.TestCase):
             console.delete_world("kitchen_test")
             self.assertEqual([w["id"] for w in console.list_worlds()], ["demo_living_room", "kitchen_test_2"])
 
+    def test_lounge_world_is_available_for_isaac_sim_with_sample_missions(self):
+        with tempfile.TemporaryDirectory() as folder:
+            console = Console(Path(folder) / "out")
+            lounge = console.get_world("lounge")
+            self.assertIn("isaac_sim", lounge["backends"])
+            self.assertEqual(lounge["world"]["robots"]["puppypi_1"]["at"], "lounge")
+            self.assertEqual(len(lounge["samples"]), 5)
+            self.assertIn("Find the laptop in the lounge.", lounge["samples"])
+            self.assertIn("Find the key in the lounge, then inspect the bed.", lounge["samples"])
+            self.assertFalse(lounge["sim_scene"]["entities"]["key"]["present_in_sim"])
+
     def test_any_world_with_puppypi_gets_a_generated_scene_and_duplicates_keep_layout(self):
         with tempfile.TemporaryDirectory() as folder:
             console = Console(Path(folder) / "out", self.worlds_dir(folder))
