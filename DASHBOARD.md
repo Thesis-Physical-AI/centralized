@@ -18,10 +18,11 @@ The Gemini key stays in the existing `.env`; no key is sent to the browser.
 2. With VLM selected, the dashboard connects to `127.0.0.1:8765`. If unavailable,
    it launches the existing SmolVLM-Instruct server with workstation_gpu_live and
    the model weights already installed in the edge repository.
-3. Isaac Sim opens visibly and executes the dispatch. VLM mode uses the existing
-   experimental live visual controller; ground-truth mode uses the baseline map
-   controller for comparison. This selection changes perception/execution, not
-   the central planner's task contract.
+3. Isaac Sim opens visibly and executes the dispatch. For this backend, planning
+   sees only the local prototype's supported `movetowards`, `search` and `inspect`
+   actions; the dashboard also rejects an incompatible dispatch before launching
+   the simulator. VLM mode uses the existing experimental live visual controller;
+   ground-truth mode uses the baseline map controller for comparison.
 4. Execution results are automatically validated and ingested into the central
    feedback snapshot, including when Isaac's launcher returns nonzero for a
    blocked mission. An absent report is an execution error, not fabricated feedback.
@@ -30,7 +31,8 @@ The Gemini key stays in the existing `.env`; no key is sent to the browser.
    automatic recovery is enabled. Clarification and unresolved review wait for
    your input. See [persistent recovery](RECOVERY.md) for gates and limits.
 
-The page shows stages, the plan, execution outcomes, observation/review summaries,
+The page shows stages, the plan, execution outcomes with failure reasons,
+observation/review summaries,
 replanning questions/tasks and the existing VLM live view. Expand the detailed
 results or run log when needed. Initial planning uses two bounded Gemini calls.
 Each recovery proposal uses one reasoning call and, when ready, one orchestration
@@ -56,10 +58,9 @@ in `worlds/`:
 - A world's optional `"sim"` block pins generated values (`room`, `robot_start`,
   and per-entity `position`, `approach`, `shape`, `description`, `present_in_sim`;
   `null` removes a value). It sits outside `"world"`, so the planner never sees it.
-  The demo uses it to reproduce its hand-tuned layout exactly (including the
-  absent toy). `decentralised/sim/worlds/one_room.json` is now only the default
-  for running `run_prototype.py` by hand; a test checks the demo still generates
-  the same scene.
+  The demo uses it for the hand-tuned layout and places its yellow toy near the
+  crate approach so the search mission can find it. `decentralised/sim/worlds/one_room.json`
+  remains the default for running `run_prototype.py` by hand.
 - **New world** / **Edit** opens a form for entities (name, kind, located in or
   door connections) and robots (fleet id, start location), plus a JSON tab for
   extra fields (`weight_kg`, `open`, `passages`, …). Saving runs the same world
@@ -90,6 +91,11 @@ curl -X POST http://127.0.0.1:8787/api/report -H 'Content-Type: application/json
 The report uses the same contract as `decentralised/run_prototype.py`'s
 `results.json`. `/api/report` is the only endpoint that accepts requests without
 a browser Origin (local scripts); a foreign Origin is still refused.
+
+Isaac Sim run outcomes show each step's status, reason code and executor reason.
+Recovery proposals remain inactive until validation and the recovery gates pass;
+the dashboard displays the reasons when a robot is paused for clarification or
+review.
 
 ## Scope and controls
 

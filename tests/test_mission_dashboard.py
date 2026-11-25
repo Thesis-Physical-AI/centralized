@@ -9,7 +9,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from mission_dashboard import Console, make_handler
+from mission_dashboard import Console, ISAAC_SIM_ACTIONS, make_handler
 
 
 class FakeConsole(Console):
@@ -25,11 +25,14 @@ class FakeConsole(Console):
         request = json.loads((folder / "request.json").read_text())
         mid = request["mission_id"]
         if name == "planning":
+            self.planning_args = [str(arg) for arg in args]
             plan = {"mission_id": mid, "world": request["world"], "unassigned": [], "steps": [
                 {"id": "S1", "task_id": "T1", "robot": "puppypi_1", "action": "search",
                  "args": {"object": "apple", "area": "living_room"}},
                 {"id": "S2", "task_id": "T2", "robot": "puppypi_1", "action": "search",
                  "args": {"object": "toy", "area": "living_room"}}]}
+            if getattr(self, "unsupported_action", False):
+                plan["steps"][0].update(action="grab", args={"object": "apple"})
             (folder / "dispatch.json").write_text(json.dumps(plan))
         elif name == "simulation":
             self.sim_args = [str(a) for a in args]
@@ -62,6 +65,7 @@ class DashboardTests(unittest.TestCase):
             console.run(identity)
             state = console.state()
             self.assertEqual(state["status"], "needs_attention")
+            self.assertIn("Failed-step reasons", state["message"])
             self.assertEqual(state["results"]["feedback"]["tasks"], {"T1": "COMPLETED", "T2": "NEEDS_REVIEW"})
             self.assertIsNone(state["results"]["replan"]["handoff"])
             self.assertEqual(state["completed"], ["planning", "perception", "execution", "feedback", "replanning"])
@@ -71,10 +75,27 @@ class DashboardTests(unittest.TestCase):
             self.assertEqual(console.sim_args[console.sim_args.index("--world") + 1], str(scene_file))
             scene = json.loads(scene_file.read_text())
             self.assertEqual(scene["entities"]["apple"]["description"], "a red ball")
-            self.assertFalse(scene["entities"]["toy"]["present_in_sim"])
+            self.assertTrue(scene["entities"]["toy"]["present_in_sim"])
+            self.assertIn("--fleet", console.planning_args)
+            sim_fleet = json.loads((Path(folder) / identity / "isaac-sim-fleet.json").read_text())
+            puppypi = next(robot for robot in sim_fleet["robots"] if robot["id"] == "puppypi_1")
+            self.assertEqual(set(puppypi["actions"]), ISAAC_SIM_ACTIONS)
+            self.assertIn("no manipulator", puppypi["role"])
             restored = Console(folder).state()
             self.assertEqual(restored["id"], identity)
             self.assertEqual(restored["results"]["feedback"]["status"], "HALTED")
+
+    def test_isaac_sim_rejects_unsupported_actions_before_launch(self):
+        with tempfile.TemporaryDirectory() as folder:
+            console = FakeConsole(folder)
+            console.unsupported_action = True
+            with patch("mission_dashboard.Thread"):
+                identity = console.submit("Pick up the apple", "ground_truth")
+            console.run(identity)
+            state = console.state()
+            self.assertEqual(state["status"], "error")
+            self.assertIn("Isaac Sim cannot execute S1 (grab)", state["message"])
+            self.assertNotIn("simulation", console.commands)
 
     def test_rejects_double_submission_and_invalid_missions(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -202,7 +223,7 @@ class DashboardTests(unittest.TestCase):
             del copy_world["entities"]["crate"]
             copy = console.save_world({"name": "Demo copy", "world": copy_world, "sim": demo["sim"]})
             self.assertNotIn("crate", copy["sim"]["entities"])  # overrides for removed entities are dropped
-            self.assertFalse(copy["sim_scene"]["entities"]["toy"]["present_in_sim"])
+            self.assertTrue(copy["sim_scene"]["entities"]["toy"]["present_in_sim"])
             edited = console.save_world({"id": copy["id"], "name": "Demo copy", "world": copy_world})
             self.assertEqual(edited["sim"], copy["sim"])  # editing keeps the layout
             with self.assertRaisesRegex(ValueError, "Sim layout is not valid"):

@@ -80,6 +80,21 @@ def prepare_replanning(request, fleet, *, dispatch, report, plan_revision, histo
         "clarification": clarification,
         "activation_feedback": deepcopy((history or {}).get("activation_feedback", [])),
     }
+    context["failed_searches"] = [
+        {"step_id": step["id"], "task_id": step["task_id"],
+         "object": step["args"]["object"], "area": step["args"]["area"],
+         "reason_code": snapshot["steps"][step["id"]]["reason_code"]}
+        for step in dispatch["steps"]
+        if step["action"] == "search"
+        and snapshot["steps"][step["id"]]["status"] in {"BLOCKED", "FAILED"}
+        and snapshot["steps"][step["id"]]["reason_code"] == "OBJECT_NOT_FOUND"
+    ]
+    context["replanning_guidance"] = [
+        "Preserve every unfinished objective; completed objectives are history, not new work.",
+        "Do not repeat a failed search for the same object and area without a newly supported viewpoint or relevant new evidence.",
+        "A failed search is evidence that the object was not observed, not proof that it is absent; do not delete it from the world.",
+        "Do not replace an unfinished goal with an easier, unrelated task.",
+    ]
     world = deepcopy(snapshot["world"])
     if history and history.get("reconciled_world") is not None:
         from structured_mission_interface import validate_world_context

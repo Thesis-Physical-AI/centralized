@@ -30,6 +30,27 @@ BACKENDS = ("isaac_sim", "plan_only", "external")
 WORLD_ID = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 FINISHED = {"succeeded", "planned", "needs_attention", "error", "stopped"}
 REPORT_WAIT_S = 3600
+ISAAC_SIM_ACTIONS = {"movetowards", "search", "inspect"}
+
+
+def isaac_sim_fleet(fleet):
+    """Expose only actions implemented by the local Isaac Sim prototype."""
+    filtered = deepcopy(fleet)
+    for robot in filtered["robots"]:
+        robot["actions"] = {name: action for name, action in robot["actions"].items()
+                            if name in ISAAC_SIM_ACTIONS}
+        if robot["id"] == "puppypi_1":
+            robot["role"] = ("Local Isaac Sim PuppyPi has no manipulator; it supports movement, search "
+                             "and inspection only.")
+    return filtered
+
+
+def validate_isaac_sim_dispatch(dispatch):
+    unsupported = [f"{step['id']} ({step['action']})" for step in dispatch["steps"]
+                   if step["action"] not in ISAAC_SIM_ACTIONS]
+    if unsupported:
+        raise ValueError("Isaac Sim cannot execute " + ", ".join(unsupported)
+                         + ". This prototype supports movetowards, search and inspect only.")
 
 
 def read_json(path):
@@ -525,9 +546,13 @@ class Console:
             return folder / (name + ".json")
 
         try:
-            code = self.command([python, ROOT / "reasoning-layer/run_mission.py", "--input", output("request"),
-                                 "--handoff-output", output("candidate"), "--output", output("dispatch")],
-                                ROOT, folder, "planning", 130)
+            planning_command = [python, ROOT / "reasoning-layer/run_mission.py", "--input", output("request"),
+                                "--handoff-output", output("candidate"), "--output", output("dispatch")]
+            if backend == "isaac_sim":
+                fleet_path = output("isaac-sim-fleet")
+                write_json(fleet_path, isaac_sim_fleet(self.fleet()))
+                planning_command.extend(["--fleet", fleet_path])
+            code = self.command(planning_command, ROOT, folder, "planning", 130)
             if not output("dispatch").exists():
                 try:
                     results["decision"] = read_json(folder / "planning.log")
@@ -544,6 +569,8 @@ class Console:
                 raise RuntimeError("Planning failed; no robot was dispatched.")
             results["dispatch"] = read_json(output("dispatch"))
             completed.append("planning")
+            if backend == "isaac_sim":
+                validate_isaac_sim_dispatch(results["dispatch"])
             if backend == "plan_only":
                 self.update(status="planned", results=results, completed=completed,
                             message="Plan ready. Plan-only mode: no robot was dispatched.")
@@ -593,7 +620,9 @@ class Console:
                     raise RuntimeError("Replanning failed. See the run log.")
                 results["replan"] = read_json(output("replan"))
                 completed.append("replanning")
-                status, message = "needs_attention", "Execution halted. Review Gemini’s replanning proposal below."
+                status, message = ("needs_attention",
+                                   "Execution halted. Failed-step reasons, world review and the recovery proposal "
+                                   "are shown below; no replacement plan is active.")
             elif results["feedback"]["status"] == "SUCCEEDED":
                 status, message = "succeeded", "All dispatched steps succeeded. Feedback has been ingested."
             else:

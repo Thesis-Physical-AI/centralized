@@ -58,6 +58,24 @@ class ReplanningTests(unittest.TestCase):
         self.assertEqual((dispatch, report, request.world), original)
         self.assertEqual(len(provider.calls), 1)
 
+    def test_failed_search_context_guides_replanning_without_claiming_absence(self):
+        request, fleet, dispatch, report = inputs()
+        dispatch["steps"][1].update(action="search", args={"object": "apple", "area": "kitchen"})
+        report["steps"][1].update(reason_code="OBJECT_NOT_FOUND", reason="apple not seen in kitchen")
+        provider = FakeProvider(READY)
+
+        proposal = MissionPlanner(provider).replan(
+            request, fleet, dispatch=dispatch, report=report, plan_revision=0)
+
+        context = proposal["execution_feedback"]
+        self.assertEqual(context["failed_searches"], [
+            {"step_id": "S2", "task_id": "T2", "object": "apple", "area": "kitchen",
+             "reason_code": "OBJECT_NOT_FOUND"}
+        ])
+        self.assertEqual(context["remaining_objectives"][0]["objective_id"], "T2")
+        self.assertTrue(any("not proof that it is absent" in item
+                            for item in context["replanning_guidance"]))
+
     def test_invalid_feedback_stops_before_provider(self):
         for alteration in ["revision", "world", "mission"]:
             request, fleet, dispatch, report = inputs()

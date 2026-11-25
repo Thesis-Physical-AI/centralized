@@ -13,6 +13,9 @@ class SimSceneTests(unittest.TestCase):
         reference = json.loads((ROOT.parent / "decentralised/sim/worlds/one_room.json").read_text())
         reference.pop("_comment")
         reference["entities"]["toy"].pop("_note")
+        expected_toy = reference["entities"]["toy"]
+        expected_toy.update(present_in_sim=True, approach=[-0.55, -0.3, 180])
+        expected_toy["position"] = [-1.2, -0.3, 0.05]
         self.assertEqual(generate_scene(demo["world"], demo["sim"]), reference)
 
     def test_lounge_world_generates_puppypi_scene_and_keeps_key_absent(self):
