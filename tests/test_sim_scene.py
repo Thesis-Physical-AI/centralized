@@ -76,6 +76,25 @@ class SimSceneTests(unittest.TestCase):
             with self.subTest(bad=bad), self.assertRaises(SceneError):
                 generate_scene(world, bad)
 
+    def test_neighbouring_rooms_get_a_wall_with_a_doorway_only_when_connected(self):
+        world = {"entities": {"kitchen": {"kind": "room"}, "hall": {"kind": "room"}, "study": {"kind": "room"},
+                              "door_1": {"kind": "door", "connects": ["kitchen", "hall"]}},
+                 "robots": {"puppypi_1": {"at": "hall"}}}
+        walls = generate_scene(world)["room"]["interior_walls"]
+        kitchen_hall = [w for w in walls if w["center"][0] == -2.0]
+        hall_study = [w for w in walls if w["center"][0] == 2.0]
+        self.assertEqual(len(kitchen_hall), 2)  # two wall pieces around a 1 m doorway
+        self.assertEqual(sorted(w["center"][1] for w in kitchen_hall), [-1.25, 1.25])
+        self.assertTrue(all(w["size"] == [0.05, 1.5] for w in kitchen_hall))
+        self.assertEqual(hall_study, [{"center": [2.0, 0.0], "size": [0.05, 4.0]}])  # not connected: solid
+        world["passages"] = [["kitchen", "study"]]  # crosses both boundaries
+        walls = generate_scene(world)["room"]["interior_walls"]
+        self.assertEqual(len(walls), 4)
+
+    def test_single_room_has_no_interior_walls(self):
+        world = {"entities": {"lounge": {"kind": "room"}}, "robots": {"puppypi_1": {"at": "lounge"}}}
+        self.assertNotIn("interior_walls", generate_scene(world)["room"])
+
 
 if __name__ == "__main__":
     unittest.main()

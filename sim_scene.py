@@ -4,8 +4,9 @@ The planner's world is symbolic (entities, kinds, containment, robots). The simu
 layout: wall size, positions, approach poses, primitive shapes and the phrase the onboard VLM is asked
 about ("a red ball"). This module derives that layout automatically:
 
-- Rooms are 4 x 4 m zones placed side by side inside one walled arena (no interior walls: the
-  prototype navigator drives in straight lines).
+- Rooms are 4 x 4 m zones placed side by side inside one walled arena, divided by interior walls.
+  A wall has a 1 m doorway in its middle when a door or passage connects rooms on its two sides;
+  otherwise it is solid. Doors are not modelled physically: open/closed stays symbolic.
 - Each room's approach pose is its centre, so "search <room>" drives there first.
 - Things directly in a room sit on a ring around the room centre, each with an approach pose
   0.65 m in front of it, facing it. Things on a surface/container sit on top of it.
@@ -23,6 +24,8 @@ SIM_ROBOT = "puppypi_1"  # the only robot model the Isaac Sim prototype loads
 ROOM_SIZE = 4.0
 RING_RADIUS = 1.4
 APPROACH_GAP = 0.65
+DOORWAY_WIDTH = 1.0
+WALL_THICKNESS = 0.05
 WALLS = {"wall_height": 0.25, "wall_color": [0.75, 0.75, 0.72]}
 OVERRIDABLE = {"position", "approach", "shape", "description", "present_in_sim"}
 
@@ -53,6 +56,26 @@ def _top(spec):
     """Height of the top of a placed entity."""
     shape, z = spec["shape"], spec["position"][2]
     return z + (shape["size"][2] / 2 if shape["type"] == "box" else shape["radius"])
+
+
+def interior_walls(rooms, centres, world, entities):
+    """Walls between neighbouring rooms, each with a doorway if any connection crosses it."""
+    index = {room: i for i, room in enumerate(rooms)}
+    links = [tuple(p) for p in world.get("passages", []) if len(p) == 2]
+    links += [tuple(e["connects"]) for e in entities.values() if e.get("kind") == "door" and len(e.get("connects", [])) == 2]
+    links = [(index[a], index[b]) for a, b in links if a in index and b in index]
+    walls = []
+    for i in range(len(rooms) - 1):
+        x = _r(centres[rooms[i]][0] + ROOM_SIZE / 2)
+        crossed = any(min(a, b) <= i < max(a, b) for a, b in links)
+        if crossed:
+            side = (ROOM_SIZE - DOORWAY_WIDTH) / 2
+            offset = _r(DOORWAY_WIDTH / 2 + side / 2)
+            walls += [{"center": [x, offset], "size": [WALL_THICKNESS, _r(side)]},
+                      {"center": [x, -offset], "size": [WALL_THICKNESS, _r(side)]}]
+        else:
+            walls.append({"center": [x, 0.0], "size": [WALL_THICKNESS, ROOM_SIZE]})
+    return walls
 
 
 def generate_scene(world, overrides=None):
@@ -181,5 +204,9 @@ def generate_scene(world, overrides=None):
             start = list(target["approach"])
         else:
             start = [*centres[room_of(at)], 0.0]
-    room = {"size": [ROOM_SIZE * len(rooms), ROOM_SIZE], **WALLS, **(overrides.get("room") or {})}
+    room = {"size": [ROOM_SIZE * len(rooms), ROOM_SIZE], **WALLS}
+    dividers = interior_walls(rooms, centres, world, entities)
+    if dividers:
+        room["interior_walls"] = dividers
+    room.update(overrides.get("room") or {})
     return {"robot": {"id": SIM_ROBOT, "start": start}, "room": room, "entities": scene}

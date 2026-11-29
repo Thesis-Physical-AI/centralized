@@ -27,6 +27,7 @@ DEMO_WORLD = "demo_living_room"
 # isaac_sim: launch the Isaac Sim prototype; plan_only: stop after dispatch;
 # external: wait for any robot/bridge to POST its execution report to /api/report.
 BACKENDS = ("isaac_sim", "plan_only", "external")
+NAVIGATORS = {"legacy", "nav2", "simple"}  # Isaac Sim robot side: single process, or ROS 2 with Nav2 / baseline
 WORLD_ID = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 FINISHED = {"succeeded", "planned", "needs_attention", "error", "stopped"}
 REPORT_WAIT_S = 3600
@@ -226,13 +227,16 @@ class Console:
 
     # ---- missions
 
-    def submit(self, mission, perception, world_id=DEMO_WORLD, backend="isaac_sim", *, recovery=False, automatic_recovery=True):
+    def submit(self, mission, perception, world_id=DEMO_WORLD, backend="isaac_sim", *, recovery=False, automatic_recovery=True,
+               navigator="legacy"):
         if not isinstance(mission, str) or not 1 <= len(mission.strip()) <= 5000:
             raise ValueError("Enter a mission between 1 and 5,000 characters.")
         if perception not in {"vlm", "ground_truth"}:
             raise ValueError("Choose VLM camera or ground-truth test perception.")
         if backend not in BACKENDS:
             raise ValueError("Choose Isaac Sim, plan only or external robot execution.")
+        if navigator not in NAVIGATORS:
+            raise ValueError("Choose the Nav2, straight-line or legacy navigator.")
         if type(recovery) is not bool or type(automatic_recovery) is not bool:
             raise ValueError("Recovery settings must be booleans")
         if recovery and backend != "isaac_sim":
@@ -251,7 +255,7 @@ class Console:
             self.recovery_action = None
             # The world is snapshotted, so editing it mid-run never changes what this run planned against.
             self.job = {"id": identity, "mission": mission.strip(), "perception": perception,
-                        "backend": backend, "world": world,
+                        "backend": backend, "world": world, "navigator": navigator,
                         "recovery_enabled": recovery, "automatic_recovery": automatic_recovery, "active_revision": 0,
                         "status": "running", "stage": "planning", "completed": [], "results": {},
                         "message": "Gemini is decomposing and allocating the mission.",
@@ -584,10 +588,14 @@ class Console:
                 # Generate the sim scene from the run's world snapshot; the simulator reads only this file.
                 write_json(folder / "sim_world.json", generate_scene(world["world"], world["sim"]))
                 phase("execution", "The robot is executing the validated plan in Isaac Sim.")
-                simulator = ROOT.parent / "isaacsim/_build/linux-x86_64/release/python.sh"
-                command = [simulator, EDGE / "run_prototype.py", "--dispatch", output("dispatch"),
-                           "--world", folder / "sim_world.json",
-                           "--plan-revision", "0", "--perceiver", perception, "--out", folder / "simulation"]
+                navigator = self.job.get("navigator", "legacy")
+                if navigator == "legacy":  # Isaac Sim, executor and straight-line navigator in one process
+                    simulator = ROOT.parent / "isaacsim/_build/linux-x86_64/release/python.sh"
+                    command = [simulator, EDGE / "run_prototype.py"]
+                else:  # ROS 2 robot side: sim host + Nav2/RViz/rosbag + edge agent
+                    command = [EDGE / "run_edge.sh", "--nav", navigator, "--map", "world"]
+                command += ["--dispatch", output("dispatch"), "--world", folder / "sim_world.json",
+                            "--plan-revision", "0", "--perceiver", perception, "--out", folder / "simulation"]
                 if perception == "vlm":
                     command.extend(["--approach", "live", "--vlm-url", VLM])
                 if self.job.get("recovery_enabled"):
@@ -701,7 +709,8 @@ def make_handler(console):
                                                        data.get("world", DEMO_WORLD),
                                                        data.get("backend", "isaac_sim"),
                                                        recovery=data.get("recovery", False),
-                                                       automatic_recovery=data.get("automatic_recovery", True))}, 202)
+                                                       automatic_recovery=data.get("automatic_recovery", True),
+                                                       navigator=data.get("navigator", "legacy"))}, 202)
             except (ValueError, TypeError) as error:
                 self.respond({"error": str(error)}, 400)
 

@@ -85,6 +85,22 @@ class DashboardTests(unittest.TestCase):
             self.assertEqual(restored["id"], identity)
             self.assertEqual(restored["results"]["feedback"]["status"], "HALTED")
 
+    def test_navigator_choice_selects_the_robot_side_launcher(self):
+        for navigator, launcher in [("legacy", "run_prototype.py"), ("nav2", "run_edge.sh"), ("simple", "run_edge.sh")]:
+            with self.subTest(navigator=navigator), tempfile.TemporaryDirectory() as folder:
+                console = FakeConsole(folder)
+                with patch("mission_dashboard.Thread"):
+                    identity = console.submit("Find the apple and toy.", "ground_truth", navigator=navigator)
+                console.run(identity)
+                self.assertTrue(any(arg.endswith(launcher) for arg in console.sim_args[:2]))
+                self.assertIn("--dispatch", console.sim_args)
+                if launcher == "run_edge.sh":
+                    self.assertEqual(console.sim_args[console.sim_args.index("--nav") + 1], navigator)
+                    self.assertEqual(console.sim_args[console.sim_args.index("--map") + 1], "world")
+        with tempfile.TemporaryDirectory() as folder:
+            with self.assertRaisesRegex(ValueError, "navigator"):
+                FakeConsole(folder).submit("Find the apple.", "vlm", navigator="teleport")
+
     def test_isaac_sim_rejects_unsupported_actions_before_launch(self):
         with tempfile.TemporaryDirectory() as folder:
             console = FakeConsole(folder)
