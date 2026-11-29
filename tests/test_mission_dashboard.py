@@ -111,6 +111,18 @@ class DashboardTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             with self.assertRaisesRegex(ValueError, "navigator"):
                 FakeConsole(folder).submit("Find the apple.", "vlm", navigator="teleport")
+            with self.assertRaisesRegex(ValueError, "Nav2"):
+                FakeConsole(folder).submit("Find the apple.", "vlm", navigator="simple", map_mode="slam")
+
+    def test_slam_mode_runs_autonomously_on_the_robot_side(self):
+        with tempfile.TemporaryDirectory() as folder:
+            console = FakeConsole(folder)
+            with patch("mission_dashboard.Thread"):
+                identity = console.submit("Find the apple and toy.", "ground_truth", navigator="nav2", map_mode="slam")
+            console.run(identity)
+            args = console.sim_args
+            self.assertEqual(args[args.index("--map") + 1], "slam")
+            self.assertEqual(args[args.index("--approach") + 1], "live")
 
     def test_isaac_sim_recovery_plans_for_the_same_restricted_fleet(self):
         with tempfile.TemporaryDirectory() as folder:

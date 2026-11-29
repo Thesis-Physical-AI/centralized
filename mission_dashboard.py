@@ -28,6 +28,7 @@ DEMO_WORLD = "demo_living_room"
 # external: wait for any robot/bridge to POST its execution report to /api/report.
 BACKENDS = ("isaac_sim", "plan_only", "external")
 NAVIGATORS = {"legacy", "nav2", "simple"}  # Isaac Sim robot side: single process, or ROS 2 with Nav2 / baseline
+MAP_MODES = {"world", "slam"}  # world: oracle world-file map; slam: autonomous, fresh map, no coordinates
 WORLD_ID = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 FINISHED = {"succeeded", "planned", "needs_attention", "error", "stopped"}
 REPORT_WAIT_S = 3600
@@ -238,7 +239,7 @@ class Console:
     # ---- missions
 
     def submit(self, mission, perception, world_id=DEMO_WORLD, backend="isaac_sim", *, recovery=False, automatic_recovery=True,
-               navigator="legacy"):
+               navigator="legacy", map_mode="world"):
         if not isinstance(mission, str) or not 1 <= len(mission.strip()) <= 5000:
             raise ValueError("Enter a mission between 1 and 5,000 characters.")
         if perception not in {"vlm", "ground_truth"}:
@@ -247,6 +248,10 @@ class Console:
             raise ValueError("Choose Isaac Sim, plan only or external robot execution.")
         if navigator not in NAVIGATORS:
             raise ValueError("Choose the Nav2, straight-line or legacy navigator.")
+        if map_mode not in MAP_MODES:
+            raise ValueError("Choose the world-file map (oracle) or SLAM (autonomous).")
+        if map_mode == "slam" and navigator != "nav2":
+            raise ValueError("SLAM mode needs the Nav2 navigator.")
         if type(recovery) is not bool or type(automatic_recovery) is not bool:
             raise ValueError("Recovery settings must be booleans")
         if recovery and backend != "isaac_sim":
@@ -265,7 +270,7 @@ class Console:
             self.recovery_action = None
             # The world is snapshotted, so editing it mid-run never changes what this run planned against.
             self.job = {"id": identity, "mission": mission.strip(), "perception": perception,
-                        "backend": backend, "world": world, "navigator": navigator,
+                        "backend": backend, "world": world, "navigator": navigator, "map": map_mode,
                         "recovery_enabled": recovery, "automatic_recovery": automatic_recovery, "active_revision": 0,
                         "status": "running", "stage": "planning", "completed": [], "results": {},
                         "message": "Gemini is decomposing and allocating the mission.",
@@ -605,7 +610,10 @@ class Console:
                     simulator = ROOT.parent / "isaacsim/_build/linux-x86_64/release/python.sh"
                     command = [simulator, EDGE / "run_prototype.py"]
                 else:  # ROS 2 robot side: sim host + Nav2/RViz/rosbag + edge agent
-                    command = [EDGE / "run_edge.sh", "--nav", navigator, "--map", "world"]
+                    map_mode = self.job.get("map", "world")
+                    command = [EDGE / "run_edge.sh", "--nav", navigator, "--map", map_mode]
+                    if map_mode == "slam" and perception != "vlm":
+                        command += ["--approach", "live"]  # no world-file approach poses in autonomous mode
                 command += ["--dispatch", output("dispatch"), "--world", folder / "sim_world.json",
                             "--plan-revision", "0", "--perceiver", perception, "--out", folder / "simulation"]
                 if perception == "vlm":
@@ -727,7 +735,8 @@ def make_handler(console):
                                                        data.get("backend", "isaac_sim"),
                                                        recovery=data.get("recovery", False),
                                                        automatic_recovery=data.get("automatic_recovery", True),
-                                                       navigator=data.get("navigator", "legacy"))}, 202)
+                                                       navigator=data.get("navigator", "legacy"),
+                                                       map_mode=data.get("map", "world"))}, 202)
             except (ValueError, TypeError) as error:
                 self.respond({"error": str(error)}, 400)
 
