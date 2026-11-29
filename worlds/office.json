@@ -1,0 +1,217 @@
+{
+  "id": "office",
+  "name": "PuppyPi Office (realistic objects)",
+  "description": "A one-room office with realistic tools and supplies (YCB models) for name-only VLM queries.",
+  "notes": "YCB models from the Isaac Sim asset library; the low desk is a plain box. The stapler is intentionally absent. Navigation, search and inspection only.",
+  "samples": [
+    "Find the power drill in the office.",
+    "Go to the cracker box.",
+    "Find the scissors, then go to the foam brick.",
+    "Find the stapler in the office."
+  ],
+  "sim": {
+    "entities": {
+      "low_desk": {
+        "description": "a low desk",
+        "position": [
+          0.9,
+          0.9,
+          0.075
+        ],
+        "approach": [
+          0.193,
+          0.193,
+          45.0
+        ],
+        "shape": {
+          "type": "box",
+          "size": [
+            0.8,
+            0.5,
+            0.15
+          ],
+          "color": [
+            0.3,
+            0.3,
+            0.32
+          ]
+        }
+      },
+      "power_drill": {
+        "description": "power drill",
+        "position": [
+          0.75,
+          0.9,
+          0.15
+        ],
+        "approach": [
+          0.193,
+          0.193,
+          45.0
+        ],
+        "shape": {
+          "type": "asset",
+          "usd": "Props/YCB/Axis_Aligned/035_power_drill.usd",
+          "yaw": 0
+        }
+      },
+      "scissors": {
+        "description": "scissors",
+        "position": [
+          1.1,
+          0.95,
+          0.15
+        ],
+        "approach": [
+          0.193,
+          0.193,
+          45.0
+        ],
+        "shape": {
+          "type": "asset",
+          "usd": "Props/YCB/Axis_Aligned/037_scissors.usd",
+          "yaw": 30
+        }
+      },
+      "cracker_box": {
+        "description": "cracker box",
+        "position": [
+          -1.1,
+          1.0,
+          0.0
+        ],
+        "approach": [
+          -0.656,
+          0.596,
+          137.726
+        ],
+        "shape": {
+          "type": "asset",
+          "usd": "Props/YCB/Axis_Aligned/003_cracker_box.usd",
+          "yaw": 0
+        }
+      },
+      "marker": {
+        "description": "marker",
+        "position": [
+          -1.2,
+          -0.7,
+          0.0
+        ],
+        "approach": [
+          -0.682,
+          -0.398,
+          -149.744
+        ],
+        "shape": {
+          "type": "asset",
+          "usd": "Props/YCB/Axis_Aligned/040_large_marker.usd",
+          "yaw": 45
+        }
+      },
+      "foam_brick": {
+        "description": "foam brick",
+        "position": [
+          1.1,
+          -0.9,
+          0.0
+        ],
+        "approach": [
+          0.636,
+          -0.52,
+          -39.289
+        ],
+        "shape": {
+          "type": "asset",
+          "usd": "Props/YCB/Axis_Aligned/061_foam_brick.usd",
+          "yaw": 0
+        }
+      },
+      "coffee_can": {
+        "description": "coffee can",
+        "position": [
+          0.0,
+          1.45,
+          0.0
+        ],
+        "approach": [
+          0.0,
+          0.85,
+          90.0
+        ],
+        "shape": {
+          "type": "asset",
+          "usd": "Props/YCB/Axis_Aligned/002_master_chef_can.usd",
+          "yaw": 0
+        }
+      },
+      "stapler": {
+        "description": "stapler",
+        "present_in_sim": false,
+        "approach": null
+      }
+    },
+    "room": {
+      "size": [
+        4.0,
+        4.0
+      ],
+      "wall_height": 0.25,
+      "wall_color": [
+        0.7,
+        0.74,
+        0.78
+      ]
+    },
+    "robot_start": [
+      0.0,
+      -1.2,
+      90.0
+    ]
+  },
+  "world": {
+    "entities": {
+      "office": {
+        "kind": "room"
+      },
+      "low_desk": {
+        "kind": "surface",
+        "in": "office"
+      },
+      "power_drill": {
+        "kind": "object",
+        "in": "low_desk"
+      },
+      "scissors": {
+        "kind": "object",
+        "in": "low_desk"
+      },
+      "cracker_box": {
+        "kind": "object",
+        "in": "office"
+      },
+      "marker": {
+        "kind": "object",
+        "in": "office"
+      },
+      "foam_brick": {
+        "kind": "object",
+        "in": "office"
+      },
+      "coffee_can": {
+        "kind": "object",
+        "in": "office"
+      },
+      "stapler": {
+        "kind": "object",
+        "in": "office"
+      }
+    },
+    "open": [],
+    "robots": {
+      "puppypi_1": {
+        "at": "office"
+      }
+    }
+  }
+}

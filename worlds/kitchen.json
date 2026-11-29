@@ -1,0 +1,217 @@
+{
+  "id": "kitchen",
+  "name": "PuppyPi Kitchen (realistic objects)",
+  "description": "A one-room kitchen with realistic household objects (YCB models) for name-only VLM queries.",
+  "notes": "Objects are photo-textured YCB models from the Isaac Sim asset library (downloaded and cached on first use); the low table is a plain box. The teapot is intentionally absent to exercise not-found and recovery. Navigation, search and inspection only.",
+  "samples": [
+    "Find the banana in the kitchen.",
+    "Go to the mug.",
+    "Find the mustard bottle, then go to the bowl.",
+    "Find the teapot in the kitchen."
+  ],
+  "sim": {
+    "entities": {
+      "low_table": {
+        "description": "a low table",
+        "position": [
+          -1.0,
+          0.85,
+          0.06
+        ],
+        "approach": [
+          -0.276,
+          0.235,
+          139.635
+        ],
+        "shape": {
+          "type": "box",
+          "size": [
+            0.5,
+            0.7,
+            0.12
+          ],
+          "color": [
+            0.55,
+            0.38,
+            0.22
+          ]
+        }
+      },
+      "banana": {
+        "description": "banana",
+        "position": [
+          -1.0,
+          1.0,
+          0.12
+        ],
+        "approach": [
+          -0.276,
+          0.235,
+          139.635
+        ],
+        "shape": {
+          "type": "asset",
+          "usd": "Props/YCB/Axis_Aligned/011_banana.usd",
+          "yaw": 20
+        }
+      },
+      "bowl": {
+        "description": "bowl",
+        "position": [
+          -1.0,
+          0.65,
+          0.12
+        ],
+        "approach": [
+          -0.276,
+          0.235,
+          139.635
+        ],
+        "shape": {
+          "type": "asset",
+          "usd": "Props/YCB/Axis_Aligned/024_bowl.usd",
+          "yaw": 0
+        }
+      },
+      "mug": {
+        "description": "mug",
+        "position": [
+          1.1,
+          1.0,
+          0.0
+        ],
+        "approach": [
+          0.656,
+          0.596,
+          42.274
+        ],
+        "shape": {
+          "type": "asset",
+          "usd": "Props/YCB/Axis_Aligned/025_mug.usd",
+          "yaw": 90
+        }
+      },
+      "mustard_bottle": {
+        "description": "mustard bottle",
+        "position": [
+          1.2,
+          -0.7,
+          0.0
+        ],
+        "approach": [
+          0.682,
+          -0.398,
+          -30.256
+        ],
+        "shape": {
+          "type": "asset",
+          "usd": "Props/YCB/Axis_Aligned/006_mustard_bottle.usd",
+          "yaw": 0
+        }
+      },
+      "tomato_soup_can": {
+        "description": "tomato soup can",
+        "position": [
+          -1.2,
+          -0.8,
+          0.0
+        ],
+        "approach": [
+          -0.701,
+          -0.467,
+          -146.31
+        ],
+        "shape": {
+          "type": "asset",
+          "usd": "Props/YCB/Axis_Aligned/005_tomato_soup_can.usd",
+          "yaw": 0
+        }
+      },
+      "pitcher": {
+        "description": "pitcher",
+        "position": [
+          0.2,
+          1.45,
+          0.0
+        ],
+        "approach": [
+          0.118,
+          0.856,
+          82.147
+        ],
+        "shape": {
+          "type": "asset",
+          "usd": "Props/YCB/Axis_Aligned/019_pitcher_base.usd",
+          "yaw": 0
+        }
+      },
+      "teapot": {
+        "description": "teapot",
+        "present_in_sim": false,
+        "approach": null
+      }
+    },
+    "room": {
+      "size": [
+        4.0,
+        4.0
+      ],
+      "wall_height": 0.25,
+      "wall_color": [
+        0.82,
+        0.8,
+        0.74
+      ]
+    },
+    "robot_start": [
+      0.0,
+      -1.2,
+      90.0
+    ]
+  },
+  "world": {
+    "entities": {
+      "kitchen": {
+        "kind": "room"
+      },
+      "low_table": {
+        "kind": "surface",
+        "in": "kitchen"
+      },
+      "banana": {
+        "kind": "object",
+        "in": "low_table"
+      },
+      "bowl": {
+        "kind": "object",
+        "in": "low_table"
+      },
+      "mug": {
+        "kind": "object",
+        "in": "kitchen"
+      },
+      "mustard_bottle": {
+        "kind": "object",
+        "in": "kitchen"
+      },
+      "tomato_soup_can": {
+        "kind": "object",
+        "in": "kitchen"
+      },
+      "pitcher": {
+        "kind": "object",
+        "in": "kitchen"
+      },
+      "teapot": {
+        "kind": "object",
+        "in": "kitchen"
+      }
+    },
+    "open": [],
+    "robots": {
+      "puppypi_1": {
+        "at": "kitchen"
+      }
+    }
+  }
+}

@@ -40,8 +40,12 @@ METRICS = [
     ("vlm_precision", "VLM 'visible' precision", "fraction"),
     ("vlm_recall", "VLM 'visible' recall", "fraction"),
     ("latency_median_s", "Perception latency (median)", "s"),
+    ("landmark_error_mean_m", "Landmark error (mean)", "m"),
+    ("pose_error_mean_m", "Robot pose error (mean)", "m"),
+    ("explored_free_fraction", "Free space mapped (SLAM)", "fraction"),
+    ("map_agreement", "Map agreement with truth (SLAM)", "fraction"),
 ]
-CONFIG_KEYS = ("nav", "map", "perceiver", "approach")
+CONFIG_KEYS = ("nav", "map", "perceiver", "approach", "query")
 # categorical slots 1-8 of the reference palette (light surface), assigned in fixed order by configuration
 SERIES = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"]
 
@@ -66,6 +70,9 @@ def run_row(path):
         "min_scan_range_m": m.get("min_scan_range_m"),
         "vlm_precision": vis.get("precision"), "vlm_recall": vis.get("recall"),
         "latency_median_s": m.get("latency_median_s"),
+        "landmark_error_mean_m": m.get("landmark_error_mean_m"),
+        "pose_error_mean_m": m.get("pose_error_mean_m"),
+        "explored_free_fraction": m.get("explored_free_fraction"), "map_agreement": m.get("map_agreement"),
     }
 
 
@@ -156,7 +163,7 @@ def plot_scene(scene, rows, configs, path):
     handles = [plt.Line2D([], [], marker="o", linestyle="", markersize=8, color=SERIES[configs.index(c) % len(SERIES)],
                           label=f"{c}  (n={sum(r['config'] == c for r in rows)})") for c in present]
     fig.legend(handles=handles, loc="upper right", bbox_to_anchor=(0.995, 0.985), frameon=False, fontsize=8,
-               title="nav / map / perceiver / approach", title_fontsize=8)
+               title="nav / map / perceiver / approach / query", title_fontsize=8)
     fig.suptitle(f"Scene: {scene}  —  mean ± sd, dots are individual runs", x=0.01, ha="left", fontsize=11, color=text)
     fig.tight_layout(rect=(0, 0, 1, 1 - 0.75 / fig.get_figheight()))
     fig.savefig(path, dpi=150, facecolor="white")
