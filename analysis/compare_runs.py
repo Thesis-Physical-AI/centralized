@@ -111,7 +111,9 @@ def plot_scene(scene, rows, configs, path):
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
-    metrics = [m for m in METRICS if any(r[m[0]] is not None for r in rows)]
+    oracle = all(r["perceiver"] == "ground_truth" for r in rows)  # VLM panels would be trivially perfect
+    metrics = [m for m in METRICS if any(r[m[0]] is not None for r in rows)
+               and not (oracle and m[0] in ("vlm_precision", "vlm_recall", "latency_median_s"))]
     cols = 3
     nrows = math.ceil(len(metrics) / cols)
     fig, axes = plt.subplots(nrows, cols, figsize=(4.2 * cols, 3.0 * nrows + 0.8), squeeze=False)
@@ -125,11 +127,12 @@ def plot_scene(scene, rows, configs, path):
                 continue
             mean = statistics.fmean(values)
             sd = statistics.stdev(values) if len(values) > 1 else 0.0
-            jitter = [i + 0.18 * ((j % 5) - 2) / 2 for j in range(len(values))]
-            ax.scatter(jitter, values, s=14, color=color, alpha=0.45, linewidths=0, zorder=2)
-            ax.errorbar([i], [mean], yerr=[sd], fmt="o", color=color, markersize=8, elinewidth=2,
+            # individual runs in a strip to the left, the mean +- sd to the right: neither hides the other
+            spread = [i - 0.32 + 0.16 * (j % 5) / 4 for j in range(len(values))]
+            ax.scatter(spread, values, s=16, color=color, alpha=0.5, linewidths=0, zorder=2)
+            ax.errorbar([i + 0.05], [mean], yerr=[sd], fmt="o", color=color, markersize=8, elinewidth=2,
                         capsize=4, markeredgecolor="white", markeredgewidth=2, zorder=3)
-            ax.annotate(f"{mean:.3g}", (i, mean), textcoords="offset points", xytext=(12, -3),
+            ax.annotate(f"{mean:.3g}", (i + 0.05, mean), textcoords="offset points", xytext=(10, -3),
                         fontsize=8, color=text)
         ax.set_title(label, fontsize=10, color=text, loc="left")
         ax.set_ylabel(unit, fontsize=8, color=muted)
@@ -145,14 +148,17 @@ def plot_scene(scene, rows, configs, path):
         ax.spines["bottom"].set_color(grid)
         if unit == "fraction":
             ax.set_ylim(-0.05, 1.08)
+        elif unit in ("count", "s") or min(r[key] for r in rows if r[key] is not None) == 0:
+            top = max(r[key] for r in rows if r[key] is not None)
+            ax.set_ylim(-0.05 * max(top, 1), max(top, 1) * 1.15)  # counts start at zero; all-zero still readable
     for ax in list(axes.flat)[len(metrics):]:
         ax.axis("off")
     handles = [plt.Line2D([], [], marker="o", linestyle="", markersize=8, color=SERIES[configs.index(c) % len(SERIES)],
                           label=f"{c}  (n={sum(r['config'] == c for r in rows)})") for c in present]
-    fig.legend(handles=handles, loc="upper right", frameon=False, fontsize=8, title="nav / map / perceiver / approach",
-               title_fontsize=8)
+    fig.legend(handles=handles, loc="upper right", bbox_to_anchor=(0.995, 0.985), frameon=False, fontsize=8,
+               title="nav / map / perceiver / approach", title_fontsize=8)
     fig.suptitle(f"Scene: {scene}  —  mean ± sd, dots are individual runs", x=0.01, ha="left", fontsize=11, color=text)
-    fig.tight_layout(rect=(0, 0, 1, 0.93))
+    fig.tight_layout(rect=(0, 0, 1, 1 - 0.75 / fig.get_figheight()))
     fig.savefig(path, dpi=150, facecolor="white")
     plt.close(fig)
 
