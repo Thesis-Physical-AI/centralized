@@ -6,6 +6,10 @@ Reference: [the proposed architecture](assets/Thesis%20Project%20Proposal.png).
 Scope agreed for this pass: review, fix and test the existing three central
 layers. Execution feedback/replanning, ROS 2 and robot executors are future work.
 
+> **Status note (Nov 2026):** this is a dated review record. Feedback ingestion,
+> replanning and revision activation have since been implemented; see
+> [FEEDBACK.md](FEEDBACK.md) and [RECOVERY.md](RECOVERY.md). ROS 2 is still future work.
+
 ## Architecture alignment
 
 The central planning path follows the proposed responsibilities:

@@ -201,3 +201,39 @@ class LifecycleTests(unittest.TestCase):
             reasons = life.offer(*candidate(life, step))
             self.assertTrue(any("operator" in r for r in reasons))
             self.assertFalse(life.activation_reasons(acknowledge_review=True))
+
+
+class MultiRoomReconciliationTests(unittest.TestCase):
+    def lifecycle(self, folder, pose):
+        from sim_scene import generate_scene
+        world = {"entities": {"kitchen": {"kind": "room"}, "hall": {"kind": "room"},
+                              "counter": {"kind": "surface", "in": "kitchen"},
+                              "ball": {"kind": "object", "in": "hall"}},
+                 "robots": {"puppypi_1": {"at": "kitchen"}}}
+        request = {"mission_id": "M-LIFE", "natural_language": "Find the ball", "world": world}
+        plan = {"mission_id": "M-LIFE", "world": deepcopy(world), "unassigned": [], "allocations": [], "steps": [
+            {"id": "S1", "task_id": "T1", "robot": "puppypi_1", "action": "search",
+             "args": {"object": "ball", "area": "kitchen"}, "depends_on": []}]}
+        life = MissionLifecycle(folder, request, plan, load_json(DEFAULT_FLEET))
+        report = make_report(plan, 0, ["BLOCKED"])
+        report["checkpoint"]["checkpoint"]["pose"] = pose
+        life.record_report(report)
+        return life, generate_scene(world)
+
+    def test_pose_in_second_room_reconciles_to_that_room(self):
+        with tempfile.TemporaryDirectory() as folder:
+            life, scene = self.lifecycle(folder, [1.7, -0.4, 0])  # hall spans x in (0, 4)
+            life.reconcile_pose(scene)
+            self.assertEqual(life.current["world"]["robots"]["puppypi_1"]["at"], "hall")
+
+    def test_pose_in_first_room_reconciles_to_that_room(self):
+        with tempfile.TemporaryDirectory() as folder:
+            life, scene = self.lifecycle(folder, [-1.5, 0.5, 0])
+            life.reconcile_pose(scene)
+            self.assertEqual(life.current["world"]["robots"]["puppypi_1"]["at"], "kitchen")
+
+    def test_pose_on_room_boundary_needs_operator(self):
+        with tempfile.TemporaryDirectory() as folder:
+            life, scene = self.lifecycle(folder, [0.02, 0, 0])
+            with self.assertRaisesRegex(ValueError, "boundary"):
+                life.reconcile_pose(scene)

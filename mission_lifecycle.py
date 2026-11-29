@@ -112,15 +112,22 @@ class MissionLifecycle:
         state = entry["checkpoint"]
         require(not state["checkpoint"]["safety"], "robot safety check requires operator intervention")
         rooms = [name for name, e in entry["world"]["entities"].items() if e["kind"] == "room"]
-        require(len(rooms) == 1, "automatic pose reconciliation currently requires a single-room scene")
+        require(rooms, "automatic pose reconciliation requires at least one room in the world")
         sx, sy = scene["room"]["size"]
         x, y, _ = state["checkpoint"]["pose"]
         require(abs(x) < sx / 2 and abs(y) < sy / 2, "robot is outside the known room; operator reconciliation required")
+        # sim_scene lays rooms out side by side along x, in world order, as equal-width zones of one arena.
+        band = sx / len(rooms)
+        index = min(int((x + sx / 2) // band), len(rooms) - 1)
+        edge = min(x + sx / 2 - index * band, (index + 1) * band - (x + sx / 2))
+        require(len(rooms) == 1 or edge > .1,
+                "robot is on the boundary between two rooms; operator reconciliation required")
+        current_room = rooms[index]
         rid = scene["robot"]["id"]
         robot = entry["world"]["robots"][rid]
         approach = scene["entities"].get(robot["at"], {}).get("approach")
         if not approach or math.hypot(x - approach[0], y - approach[1]) > .25:
-            robot["at"] = rooms[0]
+            robot["at"] = current_room
         robot.pop("room", None)
         require(validate_world_context(entry["world"], self.fleet).valid, "reconciled world is inconsistent")
         entry["reconciliation"] = {"source": "paused_simulator_pose", "checkpoint": deepcopy(state),

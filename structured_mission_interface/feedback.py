@@ -141,8 +141,9 @@ def ingest_feedback(dispatch, report, *, plan_revision, fleet=None):
         result, step = results[sid], steps[sid]
         if result["status"] not in {"SUCCEEDED", "NOT_DISPATCHED"}:
             review.append({"step_id": sid, "reason": "failed step may have partial physical effects; reconcile state"})
-        if result["status"] == "SUCCEEDED" and step["action"] in {"movetowards", "inspect"}:
-            target = step["args"]["target"]
+        if result["status"] == "SUCCEEDED" and step["action"] in {"movetowards", "inspect", "search"}:
+            # search drives to the area's approach pose before scanning, so the robot ends at the area.
+            target = step["args"]["area" if step["action"] == "search" else "target"]
             if any(world["entities"][p]["kind"] == "room" for p in ancestors(target)):
                 robot = world["robots"][step["robot"]]
                 robot["at"] = target

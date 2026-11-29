@@ -32,7 +32,8 @@ class FeedbackTests(unittest.TestCase):
         plan, report = inputs()
         original = deepcopy((plan, report))
         result = ingest_feedback(plan, report, plan_revision=2)
-        self.assertEqual(result["world"]["robots"]["puppypi_1"]["at"], "table")
+        # The later search drives to the room's approach pose, so the robot is no longer at the table.
+        self.assertEqual(result["world"]["robots"]["puppypi_1"]["at"], "room")
         self.assertEqual(result["world"]["entities"]["apple"]["in"], "table")
         self.assertEqual(result["tasks"], {"T1": "COMPLETED"})
         self.assertFalse(result["replanning_required"])
@@ -52,6 +53,24 @@ class FeedbackTests(unittest.TestCase):
         self.assertEqual(result["tasks"], {"T1": "NEEDS_REVIEW", "T2": "NOT_STARTED"})
         self.assertTrue(result["replanning_required"])
         self.assertEqual(result["observations"][0]["kind"], "entity_absent")
+
+    def test_successful_search_moves_robot_to_the_searched_area(self):
+        plan, report = inputs()
+        plan["steps"][1]["args"]["area"] = "table"
+        report["steps"][1]["observations"][0]["value"] = {"in": "table"}
+        result = ingest_feedback(plan, report, plan_revision=2)
+        self.assertEqual(result["world"]["robots"]["puppypi_1"]["at"], "table")
+
+    def test_failed_search_does_not_move_robot(self):
+        plan, report = inputs()
+        plan["steps"] = plan["steps"][1:]
+        report["steps"] = report["steps"][1:]
+        report["status"] = "HALTED"
+        report["steps"][0].update(status="BLOCKED", reason_code="OBJECT_NOT_FOUND")
+        report["steps"][0]["observations"][0]["kind"] = "entity_absent"
+        plan["steps"][0]["args"]["area"] = "table"
+        result = ingest_feedback(plan, report, plan_revision=2)
+        self.assertEqual(result["world"]["robots"]["puppypi_1"]["at"], "room")
 
     def test_new_unambiguous_location_can_be_filled(self):
         plan, report = inputs()

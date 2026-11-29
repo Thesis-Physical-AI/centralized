@@ -103,9 +103,11 @@ review.
   existing scene and robot. The dashboard does not attach to arbitrary running
   stages. Real robots use External robot mode, which remains proposal-only after
   feedback until a revision activation transport is implemented for it.
-- In the demo, the toy is deliberately absent from the scene. “Search living_room for the
-  toy” exercises the failure/feedback path. “Find the apple” is another starting
-  point, but live VLM navigation can be unreliable; use the test perception mode
+- In the demo world the toy is present, so “Search living_room for the toy” and “Find the
+  apple” should both succeed. To exercise the failure/feedback/recovery path, use the
+  **lounge** world and ask for the key: it is in the planner's world but deliberately
+  absent from the simulated scene (`present_in_sim: false`). Live VLM navigation can be
+  unreliable; use the test perception mode
   to distinguish controller issues from interface issues.
 - Only one dashboard mission runs at a time. Stop run cancels its owned process
   group and prevents later stages. It leaves the VLM server available for other

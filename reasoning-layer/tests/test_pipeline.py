@@ -4,7 +4,7 @@ from copy import deepcopy
 from unittest.mock import patch
 
 from reasoning.contracts import ContractError
-from reasoning.orchestration import MissionOrchestrator, render_instruction
+from reasoning.orchestration import MissionOrchestrator, load_worked_example, render_instruction
 from reasoning.pipeline import MissionPipeline
 from reasoning.planner import GenerationError, MissionPlanner
 from tests.test_planner import FakeProvider, ROOT, fixtures
@@ -53,6 +53,13 @@ class PipelineTests(unittest.TestCase):
         result = self.pipeline(provider).run(self.request, self.fleet, handoff=self.handoff)
         self.assertEqual(result.status, "ready")
         self.assertEqual(len(provider.calls), 1)
+
+    def test_example_is_left_out_when_active_fleet_cannot_perform_it(self):
+        puppy = next(r for r in self.fleet["robots"] if r["id"] == "puppypi_1")
+        limited = {"robots": [{**puppy, "actions": {k: v for k, v in puppy["actions"].items()
+                                                     if k in {"movetowards", "search", "inspect"}}}]}
+        self.assertIsNone(load_worked_example(limited))
+        self.assertIsNotNone(load_worked_example(self.fleet))
 
     @patch("reasoning.orchestration.load_worked_example", return_value=None)
     def test_example_is_optional_for_changed_deployments(self, example):

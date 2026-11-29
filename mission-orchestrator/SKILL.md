@@ -1,6 +1,6 @@
 ---
 name: mission-orchestrator
-description: Allocates validated mission tasks to a heterogeneous robot fleet (small quadrotor drone, PuppyPi robotic dog, TurtleBot mobile manipulator) and sequences them into robot-level action steps with inter-robot dependencies. Use when the Mission Interface hands over validated tasks to dispatch, or when execution feedback reports a failed or blocked step and the remaining mission needs replanning.
+description: Allocates validated mission tasks to a heterogeneous robot fleet (small quadrotor drone, PuppyPi robotic dog, TurtleBot mobile manipulator) and sequences them into robot-level action steps with inter-robot dependencies. Use when the Mission Interface hands over validated tasks to dispatch, including the revised task list the Mission Planner produces after execution feedback.
 ---
 
 # Mission Orchestrator
@@ -69,13 +69,12 @@ A JSON object from the Mission Interface:
    - a robot must `movetowards` an entity, or its parent surface or container, before manipulating it;
    - one object per gripper: to free the gripper (e.g. to close a container), TurtleBot can `puton` the object on its own tray;
    - open a container before taking from or putting into it, and close what you opened unless the task says otherwise.
-   - when a step depends on a `search` or `inspect` result, make it depend on that step. If the result differs from what you expected, the executor reports it and you replan.
+   - when a step depends on a `search` or `inspect` result, make it depend on that step. If the result differs from what you expected, the executor reports it and the Mission Planner replans.
+   - avoid redundant room travel when the world already places the robot in the required room. A room is a region, not a visual object to approach.
+   - preserve ordered goals such as "find A, then go to B and stop": search for A first, then explicitly `movetowards B` depending on that search. Finding B alone does not satisfy going to B. The executor stops at step completion; do not append return, search or inspection work after the requested final destination unless the mission requires it.
+   - preserve the exact destination entity for explicit movement objectives. If the user says go to `apple` on `table`, emit `movetowards{target: apple}`; do not replace it with `movetowards{target: table}`. A parent surface can be an intermediate approach, but is not proof of arrival at the requested object.
 
-5. **Validate.** Write the plan to a file and run:
-   ```bash
-   python3 validate_plan.py <plan.json>
-   ```
-   Fix every `ERROR` and re-run until it prints `VALID`. Review each `WARNING` and either fix it or justify it in the allocation's `rationale`.
+5. **Validate.** The plan is checked by `validate_plan.py` (standalone: write it to a file and run `python3 validate_plan.py <plan.json>`; at runtime the host runs it for you, so do not claim it passed). A plan is accepted only if it prints `VALID` with **no `ERROR` and no `WARNING`**: a warning cannot be justified away in `rationale`. Resolve warnings by ordering steps or changing the allocation, or put the task in `unassigned`.
 
 6. **Emit** the dispatch plan (format below) as your final answer.
 
@@ -129,22 +128,16 @@ A JSON object from the Mission Interface:
 A carrier is a robot with `cargo: true`; objects on it travel with it.
 
 ## Replanning on execution feedback
-Executors report back step results:
-```json
-{"mission_id": "M-001", "step_id": "S5", "robot": "drone_1", "status": "failed", "reason": "apple not found in kitchen", "world": {"...": "updated state"}}
-```
-`search` and `inspect` steps also return `status: "done"` with an `observation`. Fold the observation into the world state.
+This skill does not replan from step reports. The loop is:
+1. Executors return one result per step with status `SUCCEEDED`, `FAILED`, `BLOCKED`, `TIMED_OUT`, `CANCELED` or `REJECTED`, a `reason_code`, and observations. Steps after a failure come back `NOT_DISPATCHED`.
+2. The host ingests the report into an updated `world` (conservatively: a failed search never deletes an entity; VLM observations wait for review).
+3. The **Mission Planner** produces a revised task list for the remaining objectives only. Revised task ids carry the revision prefix, e.g. `R1_T2`.
+4. Those tasks come back to you as an ordinary allocation request against the updated `world`. Allocate them exactly as in the Procedure.
 
-When a report is `failed` or `blocked`, or an observation contradicts the plan:
-1. Treat completed steps as done and take the updated `world` as the new starting state.
-2. Decide how to recover:
-   - **retry** — the failure looks transient; retry at most once;
-   - **search** — the object is not where expected; search elsewhere, preferring the drone;
-   - **reassign** — move the remaining steps of the task to another capable robot;
-   - **report unassignable** — no robot can do it.
-3. Produce a new dispatch plan containing only the remaining steps, with new step ids such as `S5b`. Validate it, and emit it with a short top-level `replan_reason`.
-
-If the mission's goal can no longer be reached, say so in `unassigned` instead of producing a plan that cannot work. The Mission Planner then replans at the mission level.
+When allocating a revision:
+- Start from the given `world`; completed work is already reflected in it. Do not repeat it.
+- An unchanged retry of the step that failed (same robot, action and arguments from the same place) is rejected as no progress. Change something material: another area or viewpoint, another capable robot, or a prerequisite such as opening a door.
+- If no robot can do a task, put it in `unassigned` with the reason instead of producing a plan that cannot work.
 
 ## Rules
 - Use only robots in `robots.json` and only actions in their action lists.

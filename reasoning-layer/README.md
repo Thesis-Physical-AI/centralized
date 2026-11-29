@@ -136,9 +136,10 @@ model prompt and decision statuses; validate them on your real scenario set.
 The orchestrator is an agent skill plus a dispatch-plan validator. `plan_mission.py`
 only generates a candidate; `run_mission.py` invokes the orchestrator through
 Gemini and validates its dispatch plan. Neither sends robot commands.
-Execution-feedback ingestion and preserving completed work during
-mission-level replanning are future work; do not use this initial CLI to restart
-an active mission from its original request.
+Execution feedback and replanning are separate entry points: `replan_mission.py`
+replans the remaining objectives from a saved report (see `../FEEDBACK.md`), and the
+dashboard's recovery lifecycle activates revisions (see `../RECOVERY.md`). Do not use
+`plan_mission.py`/`run_mission.py` to restart an active mission from its original request.
 
 ## Tests
 

@@ -24,6 +24,10 @@ independent work. Task descriptions name exact entity IDs from the world where
 available and describe goals/completion conditions in plain language. Preserve
 the user's constraints and goals, including return or cleanup requirements.
 Do not silently substitute an easier success criterion.
+For ordered requests such as "find A, then go to B and stop", make locating A
+and reaching B separate tasks with an explicit dependency. Reaching B requires
+physical approach followed by a stationary finish; a sighting of B alone is not
+completion. Preserve the final destination and do not add a return journey.
 
 Do not output robot assignments, allocations, action calls, executable code,
 dispatch steps, actuator commands, a new mission_id or a generated world.
