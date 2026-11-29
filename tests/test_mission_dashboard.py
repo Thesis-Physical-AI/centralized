@@ -9,7 +9,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from mission_dashboard import Console, ISAAC_SIM_ACTIONS, make_handler
+from mission_dashboard import Console, ISAAC_SIM_ACTIONS, attach_metrics, make_handler
 
 
 class FakeConsole(Console):
@@ -46,6 +46,7 @@ class FakeConsole(Console):
                 "mission_id": mid, "plan_revision": 0, "status": "HALTED", "steps": steps}}))
             return 1  # Isaac wrapper returns nonzero for an unsuccessful mission.
         elif name == "replanning":
+            self.replan_args = [str(arg) for arg in args]
             proposal = {"status": "needs_clarification", "requires_review": True, "handoff": None,
                         "decision": {"status": "needs_clarification", "tasks": [],
                                      "questions": ["Where else should we search?"], "reasons": []}}
@@ -85,6 +86,16 @@ class DashboardTests(unittest.TestCase):
             self.assertEqual(restored["id"], identity)
             self.assertEqual(restored["results"]["feedback"]["status"], "HALTED")
 
+    def test_scored_metrics_are_attached_when_the_robot_side_wrote_them(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            results = {}
+            attach_metrics(tmp, results)
+            self.assertNotIn("metrics", results)  # legacy runs and unscored runs have none
+            (Path(tmp) / "simulation").mkdir()
+            (Path(tmp) / "simulation" / "metrics.json").write_text(json.dumps({"mission": {"steps": 2}}))
+            attach_metrics(tmp, results)
+            self.assertEqual(results["metrics"]["mission"]["steps"], 2)
+
     def test_navigator_choice_selects_the_robot_side_launcher(self):
         for navigator, launcher in [("legacy", "run_prototype.py"), ("nav2", "run_edge.sh"), ("simple", "run_edge.sh")]:
             with self.subTest(navigator=navigator), tempfile.TemporaryDirectory() as folder:
@@ -100,6 +111,16 @@ class DashboardTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             with self.assertRaisesRegex(ValueError, "navigator"):
                 FakeConsole(folder).submit("Find the apple.", "vlm", navigator="teleport")
+
+    def test_isaac_sim_recovery_plans_for_the_same_restricted_fleet(self):
+        with tempfile.TemporaryDirectory() as folder:
+            console = FakeConsole(folder)
+            with patch("mission_dashboard.Thread"):
+                identity = console.submit("Find the apple and toy.", "ground_truth")
+            console.run(identity)
+            fleet = console.replan_args[console.replan_args.index("--fleet") + 1]
+            self.assertEqual(fleet, console.planning_args[console.planning_args.index("--fleet") + 1])
+            self.assertTrue(fleet.endswith("isaac-sim-fleet.json"))
 
     def test_isaac_sim_rejects_unsupported_actions_before_launch(self):
         with tempfile.TemporaryDirectory() as folder:

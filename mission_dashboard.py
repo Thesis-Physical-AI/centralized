@@ -86,6 +86,16 @@ def vlm_health():
         return {"connected": False}
 
 
+def attach_metrics(folder, results):
+    """Add the robot side's scored metrics (simulation/metrics.json, written by score_run.py) if present."""
+    path = Path(folder) / "simulation" / "metrics.json"
+    if path.exists():
+        try:
+            results["metrics"] = read_json(path)
+        except (OSError, ValueError):
+            pass
+
+
 class Console:
     def __init__(self, output=None, worlds=None):
         self.output = Path(output or ROOT / "outputs/dashboard")
@@ -324,7 +334,8 @@ class Console:
     def run_persistent(self, command, folder, request, scene, results, completed):
         """One physical session, bounded revisions, and explicit clarification waits."""
         candidate = read_json(folder / "candidate.json") if (folder / "candidate.json").exists() else {}
-        life = MissionLifecycle(folder, request, results["dispatch"], self.fleet(), objectives=candidate.get("tasks"),
+        # Sessions run only in Isaac Sim: recovery plans and validation use the same restricted fleet as planning.
+        life = MissionLifecycle(folder, request, results["dispatch"], isaac_sim_fleet(self.fleet()), objectives=candidate.get("tasks"),
                                 execution_mode="live" if self.job["perception"] == "vlm" else "map")
         command = [*command, "--session-dir", folder / "session"]
         process = self.start_simulator(command, folder)
@@ -391,6 +402,7 @@ class Console:
                         "--input", artifact / "request.json", "--dispatch", artifact / "dispatch.json",
                         "--report", artifact / "report.json", "--history", artifact / "history.json",
                         "--clarification", artifact / "clarification.json", "--plan-revision", str(revision),
+                        "--fleet", folder / "isaac-sim-fleet.json",
                         "--output", artifact / "proposal.json", "--dispatch-output", artifact / "replacement.json"],
                         ROOT, folder, f"replanning-r{revision}-{proposal_index}", 130)
                     if code not in {0, 3} or not (artifact / "proposal.json").exists():
@@ -600,6 +612,7 @@ class Console:
                     command.extend(["--approach", "live", "--vlm-url", VLM])
                 if self.job.get("recovery_enabled"):
                     status, message = self.run_persistent(command, folder, request, read_json(folder / "sim_world.json"), results, completed)
+                    attach_metrics(folder, results)
                     self.update(status=status, message=message, results=results, completed=completed, recovery=None)
                     return
                 # A halted mission can exit nonzero while still producing valid feedback.
@@ -610,6 +623,7 @@ class Console:
                 phase("execution", "Plan dispatched. Waiting for the robot to send its execution report.")
                 self.wait_for_report(report)
             results["execution"] = read_json(report)
+            attach_metrics(folder, results)
             completed.append("execution")
             phase("feedback", "Validating results and updating the central world snapshot.")
             code = self.command([python, "-m", "structured_mission_interface.feedback", "--dispatch", output("dispatch"),
@@ -621,9 +635,12 @@ class Console:
             completed.append("feedback")
             if results["feedback"]["status"] == "HALTED":
                 phase("replanning", "Gemini is evaluating the failure and remaining work.")
-                code = self.command([python, ROOT / "reasoning-layer/replan_mission.py", "--input", output("request"),
-                                     "--dispatch", output("dispatch"), "--report", report, "--plan-revision", "0",
-                                     "--output", output("replan")], ROOT, folder, "replanning", 75)
+                replan_command = [python, ROOT / "reasoning-layer/replan_mission.py", "--input", output("request"),
+                                  "--dispatch", output("dispatch"), "--report", report, "--plan-revision", "0",
+                                  "--output", output("replan")]
+                if backend == "isaac_sim":  # recover with the same restricted fleet the plan was made for
+                    replan_command.extend(["--fleet", output("isaac-sim-fleet")])
+                code = self.command(replan_command, ROOT, folder, "replanning", 75)
                 if code not in {0, 3} or not output("replan").exists():
                     raise RuntimeError("Replanning failed. See the run log.")
                 results["replan"] = read_json(output("replan"))
