@@ -225,8 +225,17 @@ class DispatchOutcome:
     unassigned: list[dict] = field(default_factory=list)
 
 
-def load_worked_example() -> dict | None:
-    """Use a valid repository example if available, without binding to its fleet."""
+def example_fits_fleet(steps: list[dict], fleet: dict) -> bool:
+    """True when every robot/action the example uses is available in the active fleet."""
+    available = {robot["id"]: set(robot.get("actions", {})) for robot in fleet.get("robots", [])}
+    return all(step["action"] in available.get(step["robot"], set()) for step in steps)
+
+
+def load_worked_example(fleet: dict | None = None) -> dict | None:
+    """Use a valid repository example if available, without binding to its fleet.
+
+    With an active fleet, the example is left out unless that fleet can perform every action it shows:
+    an example built on robots or actions the planner cannot use only confuses it and wastes prompt."""
     try:
         reference_input = parse_json((ORCHESTRATOR / "examples/input.json").read_text(encoding="utf-8"))
         reference_plan = parse_json((ORCHESTRATOR / "examples/dispatch_plan.json").read_text(encoding="utf-8"))
@@ -241,6 +250,8 @@ def load_worked_example() -> dict | None:
         example = check_dispatch_contract(DispatchDraft.model_validate(draft), mission, reference_fleet)
         errors, warnings = dispatch_validator().validate(deepcopy(example), reference_fleet)
         if errors or warnings:
+            return None
+        if fleet is not None and not example_fits_fleet(example["steps"], fleet):
             return None
         for step in example["steps"]:
             del step["instruction"]
@@ -261,7 +272,7 @@ class MissionOrchestrator:
     def orchestrate(self, handoff: dict, fleet: dict) -> DispatchOutcome:
         system = (ORCHESTRATOR / "SKILL.md").read_text(encoding="utf-8") + "\n" + RUNTIME_RULES
         context = {}
-        example = load_worked_example()
+        example = load_worked_example(fleet)
         if example is not None:
             context["worked_example"] = example
         context.update({"mission": handoff, "fleet": fleet})

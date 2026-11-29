@@ -132,8 +132,9 @@ The validator simulates a dependency ordering in a simplified world and checks
 ordering for the modeled shared-state accesses.
 Passing it does not prove that every parallel interleaving is safe, that a task's
 natural-language goal is achieved, or that a real robot can execute the plan.
-Execution feedback, observation-driven world updates, mission-level replanning,
-and actual executor integration remain separate work.
+Execution feedback, observation-driven world updates and mission-level replanning
+live outside this pipeline (`structured_mission_interface/feedback.py`,
+`replan_mission.py`, `mission_lifecycle.py`); see `../FEEDBACK.md` and `../RECOVERY.md`.
 
 ## Offline tests
 
