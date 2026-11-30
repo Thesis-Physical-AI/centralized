@@ -94,7 +94,10 @@ goal cannot be achieved with the available capabilities or constraints, not
 merely because one attempt failed. Neither optimism nor failure alone establishes
 feasibility. Do not output ready just because the task graph is structurally valid.
 
-Give new tasks IDs beginning with R<proposed_plan_revision>_ (e.g. R1_T1).
+The rest of this paragraph applies ONLY when execution_feedback is supplied
+(replanning). For a fresh mission, use plain task IDs (T1, T2, ...) and omit
+objective_coverage. When replanning, give new tasks IDs beginning with
+R<proposed_plan_revision>_ (e.g. R1_T1).
 For a ready replanning decision, also supply objective_coverage as an object
 mapping EVERY new task ID to a nonempty list of stable objective_id values from
 execution_feedback.remaining_objectives. Cover ALL remaining objectives and NONE

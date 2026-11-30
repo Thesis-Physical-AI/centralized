@@ -80,7 +80,10 @@ class MissionPlanner:
                 if not isinstance(response, str) or len(response) > 100000:
                     raise ContractError("model response must be text under 100000 characters")
                 model = ReplanDecision if execution_context is not None else ModelDecision
-                decision = model.model_validate(parse_json(response))
+                data = parse_json(response)
+                if execution_context is None and isinstance(data, dict):
+                    data.pop("objective_coverage", None)  # replan-only field the model sometimes adds to fresh plans
+                decision = model.model_validate(data)
                 if execution_context is not None:
                     prefix = f"R{execution_context['proposed_plan_revision']}_"
                     if any(not task.task_id.startswith(prefix) for task in decision.tasks):

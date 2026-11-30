@@ -62,6 +62,12 @@ class PlannerTests(unittest.TestCase):
                 with self.assertRaises(GenerationError):
                     MissionPlanner(FakeProvider(bad), max_attempts=1).plan(self.request, self.fleet)
 
+    def test_fresh_plan_ignores_a_stray_replanning_coverage_map(self):
+        # Gemini sometimes applies the prompt's replanning rules to a fresh mission.
+        stray = {**self.decision, "objective_coverage": {t["task_id"]: ["obj_1"] for t in self.decision["tasks"]}}
+        outcome = MissionPlanner(FakeProvider(stray), max_attempts=1).plan(self.request, self.fleet)
+        self.assertEqual(outcome.handoff, self.handoff)
+
     def test_rejects_task_level_robot_assignments(self):
         self.decision["tasks"][0]["robot"] = "drone_1"
         with self.assertRaises(GenerationError):
