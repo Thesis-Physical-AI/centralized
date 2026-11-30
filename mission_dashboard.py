@@ -360,7 +360,9 @@ class Console:
                              "session_id": state["session_id"], "expected_revision": state["active_revision"],
                              "quiescence_token": state["quiescence_token"]})
                 try:
-                    process.wait(timeout=15)
+                    # run_edge.sh needs up to 20 s to close the ROS groups and the bag, then scores the run
+                    # (metrics.json); killing it earlier loses the metrics.
+                    process.wait(timeout=180)
                 except subprocess.TimeoutExpired:
                     pass
 
