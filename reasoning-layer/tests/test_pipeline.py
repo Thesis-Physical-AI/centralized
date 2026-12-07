@@ -54,6 +54,22 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(result.status, "ready")
         self.assertEqual(len(provider.calls), 1)
 
+    def test_heterogeneous_pipeline_does_not_require_specific_robot_names(self):
+        aliases = {"drone_1": "scout_alpha", "puppypi_1": "access_beta", "turtlebot_1": "carrier_gamma"}
+
+        def rename(value):
+            text = json.dumps(value)
+            for old,new in aliases.items():
+                text = text.replace(old,new)
+            return json.loads(text)
+
+        request = type(self.request).model_validate(rename(self.request.model_dump()))
+        provider = FakeProvider(rename(self.decision),rename(self.draft))
+        result = self.pipeline(provider).run(request,rename(self.fleet))
+        self.assertEqual(result.status,"ready")
+        self.assertEqual({s["robot"] for s in result.dispatch["steps"]},set(aliases.values()))
+        self.assertEqual(len(result.dispatch["steps"]),19)
+
     def test_example_is_left_out_when_active_fleet_cannot_perform_it(self):
         puppy = next(r for r in self.fleet["robots"] if r["id"] == "puppypi_1")
         limited = {"robots": [{**puppy, "actions": {k: v for k, v in puppy["actions"].items()
