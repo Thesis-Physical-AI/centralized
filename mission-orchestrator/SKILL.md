@@ -50,17 +50,18 @@ A JSON object from the Mission Interface:
    - Is the object inside a closed container?
    - How heavy is the object, and who can lift it?
    - Is the object's location known, or must it be searched for first?
+   - If the world gives an object's parent surface/container, use that as the first search area (following its room containment). An explicit user request to search a wider area overrides this default. Known location is a hypothesis to verify, not proof that the object was observed.
 
 3. **Allocate.** For each task pick the robot that can perform *every* action it needs. Hard constraints first:
-   - only PuppyPi opens **doors**;
-   - only the drone flies; it has no payload and no gripper;
+   - action availability comes from the supplied fleet registry, including door opening, flight and manipulation; never infer capabilities from a robot ID, chassis type or model name;
+   - respect each robot's declared cargo, payload and action argument kinds;
    - an object heavier than a robot's `max_payload_kg` cannot be grabbed by it;
    - nobody passes a closed door.
 
    When several robots qualify, prefer:
    1. the robot already near the target or already holding the needed object;
    2. the allocation that keeps robots working in parallel;
-   3. the most suitable role: the **drone** for search and inspection, especially of unknown locations; **PuppyPi** for doors and light objects; **TurtleBot** for heavy objects and for carrying several objects in one trip on its tray.
+   3. the most suitable declared role and capabilities: for example, an aerial scout for inspection, a robot with a door-opening action for access, or a robot with sufficient payload and cargo capacity for transport. These are capability-based choices, not fixed assignments to particular robot types.
 
    A task may be split across robots, e.g. PuppyPi opens the door, then TurtleBot drives through, or PuppyPi places a light object on TurtleBot's tray for transport. If no robot can do a task, put it in `unassigned` with the reason. Never give a robot an action it does not have.
 
@@ -70,6 +71,8 @@ A JSON object from the Mission Interface:
    - one object per gripper: to free the gripper (e.g. to close a container), TurtleBot can `puton` the object on its own tray;
    - open a container before taking from or putting into it, and close what you opened unless the task says otherwise.
    - when a step depends on a `search` or `inspect` result, make it depend on that step. If the result differs from what you expected, the executor reports it and the Mission Planner replans.
+   - dispatch steps are unconditional: do not turn alternative search areas into a mandatory chain for one locate goal. Emit one justified search; if it fails, feedback triggers a revised choice of area. Do not search for the same object elsewhere after the locate goal has already succeeded unless explicitly requested.
+   - `search` owns approaching its area and looking for the object. If the assigned robot is already in the area's room, emit `search` directly rather than a separate `movetowards` surface/container precondition. Do not make recognition of furniture an extra objective when the user only asked to locate its object.
    - avoid redundant room travel when the world already places the robot in the required room. A room is a region, not a visual object to approach.
    - preserve ordered goals such as "find A, then go to B and stop": search for A first, then explicitly `movetowards B` depending on that search. Finding B alone does not satisfy going to B. The executor stops at step completion; do not append return, search or inspection work after the requested final destination unless the mission requires it.
    - preserve the exact destination entity for explicit movement objectives. If the user says go to `apple` on `table`, emit `movetowards{target: apple}`; do not replace it with `movetowards{target: table}`. A parent surface can be an intermediate approach, but is not proof of arrival at the requested object.

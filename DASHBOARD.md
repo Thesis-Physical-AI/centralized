@@ -146,3 +146,87 @@ and a planning-contract failure; these are surfaced in the interface.
 A one-line CSS correction in the existing edge VLM view ensures elements marked
 hidden remain hidden; this removes the stale “No frames yet” overlay after images
 arrive. No inference, gait, navigation or planner algorithms changed for the UI.
+
+## Obstacle Lab validation world
+
+Choose **Obstacle Lab · three rooms and loop routes**, **Nav2 · ROS 2**,
+and **SLAM · autonomous**. The 12 × 6 m kitchen/hall/office layout has four
+1.2 m doorways, alternate routes, twelve furniture/column/low-block obstacles,
+and realistic banana, mug and mustard-bottle targets. A teapot is deliberately
+absent for a separate failure/recovery test. Existing demo worlds are unchanged.
+
+The dashboard world is `worlds/obstacle_lab.json`; its matching standalone scene
+is `decentralised/sim/worlds/obstacle_lab.json`. A regression check keeps them
+identical. Geometry tests verify all approach poses are connected with 25 cm
+clearance and that closing one doorway leaves an alternative route. This checks
+fixture reachability; it does not prove dynamic navigation or SLAM correctness.
+
+Start with **Find the banana in the kitchen.** Then test **Go to the banana in
+the kitchen, then go to the mug in the office and stop.** The second mission
+requires crossing room boundaries. Use **Find the teapot in the office.**
+separately to test failure reporting and bounded recovery, not as a success demo.
+
+Keep the validation layers distinct:
+
+- **World map + ground truth** tests known-map navigation; it is an oracle baseline.
+- **SLAM + ground truth** isolates mapping/navigation with oracle perception.
+- **SLAM + VLM** tests the natural-language pipeline and autonomous visual search.
+  A short successful search is a smoke test, not proof of complete map coverage.
+- Check `simulation/metrics.json`, bag data, true/false outcomes, pose error,
+  map agreement, explored-free fraction, clearances and Nav2 recoveries. Missing
+  metrics or a success label without matching physical evidence is inconclusive.
+
+Fixed dispatches `dispatch_obstacle_lab_smoke.json`, `_route.json` and
+`_missing.json` isolate execution from Gemini variability. Commands are in
+`decentralised/commands.md` section 6. The missing-object run may legitimately
+halt with `OBJECT_NOT_FOUND`; negative evidence must not invent success or
+delete the symbolic entity.
+
+The central planner remains fleet/capability-driven. These live scenarios use
+the currently connected PuppyPi executor; they do not demonstrate multi-robot
+flight dispatch. Drone flight controls and central drone execution are separate
+integration milestones. All robot types can reuse the environment geometry.
+
+Local validation on 2026-11-30: the natural-language known-map/oracle-perception
+banana-to-mug route completed both steps and central feedback, travelled 11.183 m,
+and recorded zero close calls, safety events or Nav2 recoveries. The SLAM/oracle
+smoke run completed with 93.3% map agreement but only 5.5% free-space coverage.
+These are baseline checks, not complete autonomous mapping results. The VLM run
+observed the banana but its second-view Nav2 move remained unfinished in a bounded
+60-sim-second trial. Redundant search generation also persisted despite prompt
+guidance; semantic plan gating remains a follow-up. Evidence and limitations are
+saved locally in `outputs/obstacle-lab-validation/summary.json` (ignored by Git).
+
+## Compact test bench and optional drone
+
+The bench groups setup, visualization and run status in three compact columns.
+World/entity details, sample missions, logs and the VLM inspector are collapsible.
+On phones the live views come first during a run, with a sticky Stop control.
+
+- **Open scene · no mission** opens Isaac Sim and ROS sensors/navigation without
+  invoking Gemini or dispatching tasks. Close it before starting a mission.
+- **Run mission** uses the existing planning, execution, feedback and recovery flow.
+- **Include drone** adds the generic quadcopter at a checked clear ground spawn
+  at least 1 m from PuppyPi. This requires ROS mode. It does not advertise a new
+  central drone executor; flight is manual until that integration is implemented.
+- **Scene** shows layout, targets, live simulator poses, paths and drone altitude.
+  This view uses simulator truth for visualization only. Isaac Sim remains the 3D view.
+- **Robot map** shows the actual ROS occupancy grid: fresh SLAM or oracle map,
+  according to the selected mode. **Cameras** shows each included robot's raw feed.
+  Recorded frames and poses are labelled when the scene is no longer live.
+- **Drone flight bench** queues takeoff, bounded world-frame waypoints and landing.
+  Acknowledgment is distinct from physical completion; watch pose and flight state.
+  This is the provisional simulation controller, without aerial obstacle planning.
+
+`bench_bridge.py` runs in a separate ROS process owned by the run. It writes atomic
+telemetry, camera and map files under `<run>/bench/`, and consumes validated flight
+commands from that run's mailbox. HTTP handlers never access simulation objects.
+Flight requests require a matching active job, drone inclusion and fresh telemetry.
+Existing origin/host checks apply; camera filenames are allowlisted. Stop closes the
+bridge and simulator processes. Legacy, external-report and plan-only modes remain
+available; raw bench telemetry and drone controls require ROS simulation mode.
+
+Browser checks on 2026-11-30 verified desktop/mobile layouts, both camera feeds,
+physical takeoff/waypoint/landing from the buttons, and a PuppyPi-only SLAM scene
+with the checkbox cleared. Screenshots and evidence are retained locally under
+`outputs/bench-ui-validation/`.

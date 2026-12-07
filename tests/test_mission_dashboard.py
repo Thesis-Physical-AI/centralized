@@ -190,6 +190,37 @@ class DashboardTests(unittest.TestCase):
             self.assertFalse(worker.is_alive())
             self.assertEqual(errors, ["stopped"])
 
+    def test_stop_allows_cooperative_ros_launcher_shutdown_beyond_eight_seconds(self):
+        with tempfile.TemporaryDirectory() as folder:
+            console = Console(folder)
+            started, closed = Path(folder)/"started", Path(folder)/"bag-closed"
+            program = Path(folder)/"launcher.py"
+            program.write_text("import pathlib,signal,sys,time\n"
+                               "def stop(*args):\n"
+                               "    time.sleep(8.5)\n"
+                               "    pathlib.Path(sys.argv[2]).touch()\n"
+                               "    raise SystemExit(0)\n"
+                               "signal.signal(signal.SIGTERM,stop)\n"
+                               "pathlib.Path(sys.argv[1]).touch()\n"
+                               "time.sleep(60)\n")
+            errors = []
+            def run():
+                try:
+                    console.command([sys.executable,program,started,closed],folder,Path(folder),"simulation",60)
+                except InterruptedError:
+                    errors.append("stopped")
+            worker = Thread(target=run)
+            worker.start()
+            deadline = time.monotonic()+3
+            while not started.exists() and time.monotonic()<deadline:
+                time.sleep(.02)
+            self.assertTrue(started.exists())
+            console.stop()
+            worker.join(13)
+            self.assertFalse(worker.is_alive())
+            self.assertTrue(closed.exists(),"launcher was killed before cooperative cleanup finished")
+            self.assertEqual(errors,["stopped"])
+
     def test_initial_clarification_does_not_start_simulator(self):
         for code in (2, 3):
             with self.subTest(code=code), tempfile.TemporaryDirectory() as folder:

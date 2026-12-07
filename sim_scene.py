@@ -78,7 +78,7 @@ def interior_walls(rooms, centres, world, entities):
     return walls
 
 
-def generate_scene(world, overrides=None):
+def generate_scene(world, overrides=None, *, include_drone=False):
     if overrides is not None and not isinstance(overrides, dict):
         raise SceneError("sim overrides must be an object")
     overrides = {k: v for k, v in (overrides or {}).items() if not k.startswith("_")}  # "_comment" etc.
@@ -209,4 +209,50 @@ def generate_scene(world, overrides=None):
     if dividers:
         room["interior_walls"] = dividers
     room.update(overrides.get("room") or {})
-    return {"robot": {"id": SIM_ROBOT, "start": start}, "room": room, "entities": scene}
+    result = {"robot": {"id": SIM_ROBOT, "start": start}, "room": room, "entities": scene}
+    if include_drone:
+        result["drone"] = {"id": "drone_1", "start": drone_spawn(result)}
+    return result
+
+
+def drone_spawn(scene):
+    """Find a clear ground spawn for the provisional 0.66 m rotor envelope."""
+    sx, sy = scene["room"]["size"]
+    px, py = scene["robot"]["start"][:2]
+    boxes = [(w["center"],w["size"]) for w in scene["room"].get("interior_walls",[])]
+    for spec in scene["entities"].values():
+        if not spec.get("present_in_sim",True) or "position" not in spec:
+            continue
+        shape = spec.get("shape",{})
+        size = shape.get("size",shape.get("footprint"))
+        if shape.get("type") == "sphere":
+            size = [2*shape["radius"]]*2
+        if size:
+            boxes.append((spec["position"][:2],size[:2]))
+    candidates = [(px+dx,py+dy) for dx,dy in ((1.2,0),(0,1.2),(-1.2,0),(0,-1.2))]
+    candidates += [(x/2,y/2) for x in range(math.ceil(-sx+1),math.floor(sx))
+                   for y in range(math.ceil(-sy+1),math.floor(sy))]
+    for x,y in candidates:
+        if abs(x)>sx/2-.5 or abs(y)>sy/2-.5 or math.hypot(x-px,y-py)<1.0:
+            continue
+        if all(abs(x-c[0])>size[0]/2+.45 or abs(y-c[1])>size[1]/2+.45 for c,size in boxes):
+            return [_r(x),_r(y),.13,0]
+    raise SceneError("No clear drone spawn: allow a 1 m separation from PuppyPi and space for the rotors")
+
+
+def with_drone(world, overrides=None):
+    """The planner's world plus drone_1, placed in the room that contains its generated spawn.
+
+    Only used when the run includes the simulated quadcopter, so the planner can allocate it steps.
+    """
+    scene = generate_scene(world, overrides, include_drone=True)
+    kinds = {name: spec if isinstance(spec, str) else spec.get("kind") for name, spec in world["entities"].items()}
+    rooms = [name for name, kind in kinds.items() if kind == "room"]
+    if rooms:
+        x = scene["drone"]["start"][0]
+        at = rooms[min(max(round(x / ROOM_SIZE + (len(rooms) - 1) / 2), 0), len(rooms) - 1)]
+    else:
+        at = world["robots"][SIM_ROBOT].get("at")
+    out = deepcopy(world)
+    out["robots"]["drone_1"] = {"at": at}
+    return out

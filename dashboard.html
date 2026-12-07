@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en">
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Physical AI · Mission console</title>
+<title>Physical AI · Test bench</title>
 <style>
 :root{color-scheme:light;--ink:#182c2b;--muted:#6d7e7b;--line:#dce4e0;--green:#206b53;--paper:#f5f7f4;--amber:#94651b}
 *{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.55 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}button,textarea,select{font:inherit}button,a,select{touch-action:manipulation}button{cursor:pointer}button:disabled{opacity:.5;cursor:wait}a{color:var(--green)}button:focus-visible,a:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid #8cbda7;outline-offset:3px}
@@ -15,6 +15,7 @@ input[type=text]{font:inherit;width:100%;padding:8px 10px;border:1px solid #cad8
 .report textarea{font:11px/1.5 ui-monospace,monospace;min-height:110px;margin-top:8px}.report code{display:block;background:white;border:1px solid var(--line);border-radius:6px;padding:8px;font-size:10.5px;overflow-wrap:anywhere;margin:6px 0}.report .primary{margin-top:10px;padding:8px 14px}.scene-details{padding:14px 0 0;border-top:0}.scene-details .hint{margin:8px 0}
 .controls{flex-wrap:wrap}.controls select{flex:1 1 150px;min-width:0;max-width:none}.controls .primary{white-space:nowrap;flex:none}
 </style>
+<link rel="stylesheet" href="/bench.css">
 <div class="shell"><aside>
 <div class="brand"><span class="mark">⌁</span>Physical AI</div>
 <div><div class="eyebrow" style="margin-bottom:12px">Workspace</div><div class="nav">◉ &nbsp; Mission console</div></div>
@@ -155,7 +156,7 @@ async function recoveryAction(action){$('recovery-error').textContent='';try{awa
 $('clarify-send').addEventListener('click',()=>recoveryAction('clarify'));
 $('activate-revision').addEventListener('click',()=>recoveryAction('activate'));
 async function post(path,data){const response=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});const payload=await response.json();if(!response.ok)throw Error(payload.error||'Request failed');return payload}
-$('mission-form').addEventListener('submit',async e=>{e.preventDefault();submitting=true;$('submit').disabled=true;$('error').textContent='';try{await post('/api/missions',{mission:$('mission').value,perception:$('perception').value,world:selectedId,backend:$('backend').value,recovery:$('backend').value==='isaac_sim',automatic_recovery:$('auto-recovery').checked,navigator:$('navigator').value,map:$('map-mode').value});await refresh()}catch(error){$('error').textContent=error.message}finally{submitting=false;await refresh()}});
+$('mission-form').addEventListener('submit',async e=>{e.preventDefault();submitting=true;$('submit').disabled=true;$('error').textContent='';try{await post('/api/missions',{mission:$('mission').value,perception:$('perception').value,world:selectedId,backend:$('backend').value,recovery:$('backend').value==='isaac_sim',automatic_recovery:$('auto-recovery').checked,navigator:$('navigator').value,map:$('map-mode').value,inference_mode:$('inference-mode').value,include_drone:$('backend').value==='isaac_sim'&&$('include-drone').checked});await refresh()}catch(error){$('error').textContent=error.message}finally{submitting=false;await refresh()}});
 $('backend').addEventListener('change',()=>{store.set('backend',$('backend').value);backendChanged()});
 $('stop').addEventListener('click',async()=>{try{await post('/api/stop',{});$('message').textContent='Stopping after the current operation…'}catch(error){$('error').textContent=error.message}});
 $('report-send').addEventListener('click',async()=>{$('report-error').textContent='';let report;try{report=JSON.parse($('report-text').value)}catch(e){$('report-error').textContent='Report is not valid JSON: '+e.message;return}try{await post('/api/report',{job_id:lastJob,report});$('report-text').value='';await refresh()}catch(e){$('report-error').textContent=e.message}});
@@ -163,4 +164,5 @@ async function refresh(){try{const response=await fetch('/api/state');if(!respon
 async function health(){try{const h=await(await fetch('/api/vlm')).json();$('connection').textContent=h.connected?'● VLM connected':'VLM offline';$('connection').classList.toggle('on',h.connected);$('vlm-label').textContent=currentPerception==='ground_truth'?'Separate VLM feed':h.connected?'Camera & answers':'Waiting for connection';$('camera-model').textContent=h.connected?`${h.model} · ${h.profile}${currentPerception==='ground_truth'?' · Not used by this test run':''}`:'Local VLM · port 8765';$('camera-empty').classList.toggle('hidden',h.connected);$('vlm-frame').classList.toggle('hidden',!h.connected);if(h.connected&&!vlmConnected)$('vlm-frame').src='http://127.0.0.1:8765/view';vlmConnected=h.connected}catch(error){$('connection').textContent='VLM unavailable'}}
 stages(null);loadWorlds().then(refresh);health();setInterval(refresh,1500);setInterval(health,5000);
 </script>
+<script src="/bench.js"></script>
 </html>

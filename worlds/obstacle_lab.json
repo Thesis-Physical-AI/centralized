@@ -1,0 +1,585 @@
+{
+  "id": "obstacle_lab",
+  "name": "Obstacle Lab \u00b7 three rooms and loop routes",
+  "description": "12 \u00d7 6 m kitchen, hall and office with four 1.2 m doorways, 12 varied obstacles, and realistic search targets.",
+  "notes": "Start in the kitchen. Both upper and lower routes connect all rooms. SLAM starts without coordinates. The teapot is deliberately absent; use its separate mission to test honest failure and recovery. The drone is not dispatched in this benchmark.",
+  "samples": [
+    "Find the banana in the kitchen.",
+    "Go to the banana in the kitchen, then go to the mug in the office and stop.",
+    "Find the mustard_bottle in the hall, then find the mug in the office.",
+    "Find the teapot in the office."
+  ],
+  "sim": {
+    "room": {
+      "size": [
+        12,
+        6
+      ],
+      "wall_height": 1.6,
+      "wall_color": [
+        0.78,
+        0.8,
+        0.82
+      ],
+      "interior_walls": [
+        {
+          "center": [
+            -2,
+            -2.6
+          ],
+          "size": [
+            0.12,
+            0.8
+          ]
+        },
+        {
+          "center": [
+            -2,
+            0
+          ],
+          "size": [
+            0.12,
+            2.0
+          ]
+        },
+        {
+          "center": [
+            -2,
+            2.6
+          ],
+          "size": [
+            0.12,
+            0.8
+          ]
+        },
+        {
+          "center": [
+            2,
+            -2.6
+          ],
+          "size": [
+            0.12,
+            0.8
+          ]
+        },
+        {
+          "center": [
+            2,
+            0
+          ],
+          "size": [
+            0.12,
+            2.0
+          ]
+        },
+        {
+          "center": [
+            2,
+            2.6
+          ],
+          "size": [
+            0.12,
+            0.8
+          ]
+        }
+      ]
+    },
+    "robot_start": [
+      -4.1,
+      -1.6,
+      180
+    ],
+    "entities": {
+      "kitchen": {
+        "approach": [
+          -4,
+          0,
+          0
+        ]
+      },
+      "hall": {
+        "approach": [
+          0,
+          0,
+          0
+        ]
+      },
+      "office": {
+        "approach": [
+          4,
+          0,
+          0
+        ]
+      },
+      "kitchen_counter": {
+        "position": [
+          -5.4,
+          0.45,
+          0.275
+        ],
+        "shape": {
+          "type": "box",
+          "size": [
+            0.7,
+            1.5,
+            0.55
+          ],
+          "color": [
+            0.55,
+            0.38,
+            0.22
+          ]
+        },
+        "description": "a brown kitchen counter",
+        "approach": [
+          -4.65,
+          0.45,
+          180
+        ]
+      },
+      "table": {
+        "position": [
+          -4.9,
+          -1.6,
+          0.06
+        ],
+        "shape": {
+          "type": "box",
+          "size": [
+            0.5,
+            0.7,
+            0.12
+          ],
+          "color": [
+            0.55,
+            0.38,
+            0.22
+          ]
+        },
+        "description": "a low brown table",
+        "approach": [
+          -4.2,
+          -1.6,
+          180
+        ]
+      },
+      "kitchen_column": {
+        "position": [
+          -3.0,
+          0.35,
+          0.65
+        ],
+        "shape": {
+          "type": "box",
+          "size": [
+            0.35,
+            0.45,
+            1.3
+          ],
+          "color": [
+            0.6,
+            0.6,
+            0.6
+          ]
+        },
+        "description": "a grey rectangular column",
+        "approach": [
+          -3.65,
+          0.35,
+          0
+        ]
+      },
+      "north_cabinet": {
+        "position": [
+          -4.1,
+          2.55,
+          0.325
+        ],
+        "shape": {
+          "type": "box",
+          "size": [
+            1.4,
+            0.4,
+            0.65
+          ],
+          "color": [
+            0.3,
+            0.45,
+            0.5
+          ]
+        },
+        "description": "a blue kitchen cabinet",
+        "approach": [
+          -4.1,
+          1.9,
+          90
+        ]
+      },
+      "hall_shelf": {
+        "position": [
+          -0.8,
+          0.2,
+          0.4
+        ],
+        "shape": {
+          "type": "box",
+          "size": [
+            0.45,
+            1.2,
+            0.8
+          ],
+          "color": [
+            0.25,
+            0.25,
+            0.3
+          ]
+        },
+        "description": "a dark rectangular shelf",
+        "approach": [
+          -0.05,
+          0.2,
+          180
+        ]
+      },
+      "hall_crate": {
+        "position": [
+          0.85,
+          0.65,
+          0.2
+        ],
+        "shape": {
+          "type": "box",
+          "size": [
+            0.5,
+            0.5,
+            0.4
+          ],
+          "color": [
+            0.1,
+            0.25,
+            0.8
+          ]
+        },
+        "description": "a blue crate",
+        "approach": [
+          0.85,
+          -0.1,
+          90
+        ]
+      },
+      "hall_low_block": {
+        "position": [
+          0.4,
+          -2.45,
+          0.09
+        ],
+        "shape": {
+          "type": "box",
+          "size": [
+            0.65,
+            0.35,
+            0.18
+          ],
+          "color": [
+            0.75,
+            0.4,
+            0.12
+          ]
+        },
+        "description": "an orange low block",
+        "approach": [
+          0.4,
+          -1.8,
+          -90
+        ]
+      },
+      "hall_column": {
+        "position": [
+          -0.65,
+          2.35,
+          0.6
+        ],
+        "shape": {
+          "type": "box",
+          "size": [
+            0.3,
+            0.3,
+            1.2
+          ],
+          "color": [
+            0.65,
+            0.65,
+            0.65
+          ]
+        },
+        "description": "a grey column",
+        "approach": [
+          -0.65,
+          1.7,
+          90
+        ]
+      },
+      "office_desk": {
+        "position": [
+          4.85,
+          1.6,
+          0.06
+        ],
+        "shape": {
+          "type": "box",
+          "size": [
+            0.6,
+            0.8,
+            0.12
+          ],
+          "color": [
+            0.3,
+            0.22,
+            0.16
+          ]
+        },
+        "description": "a low brown desk",
+        "approach": [
+          4.1,
+          1.6,
+          0
+        ]
+      },
+      "office_divider": {
+        "position": [
+          3.35,
+          -0.25,
+          0.325
+        ],
+        "shape": {
+          "type": "box",
+          "size": [
+            0.35,
+            1.2,
+            0.65
+          ],
+          "color": [
+            0.4,
+            0.45,
+            0.55
+          ]
+        },
+        "description": "a blue grey partition",
+        "approach": [
+          4.0,
+          -0.25,
+          180
+        ]
+      },
+      "office_cabinet": {
+        "position": [
+          5.45,
+          -1.65,
+          0.425
+        ],
+        "shape": {
+          "type": "box",
+          "size": [
+            0.45,
+            1.0,
+            0.85
+          ],
+          "color": [
+            0.5,
+            0.35,
+            0.25
+          ]
+        },
+        "description": "a brown cabinet",
+        "approach": [
+          4.75,
+          -1.65,
+          0
+        ]
+      },
+      "office_low_box": {
+        "position": [
+          4.25,
+          -2.5,
+          0.125
+        ],
+        "shape": {
+          "type": "box",
+          "size": [
+            0.65,
+            0.35,
+            0.25
+          ],
+          "color": [
+            0.4,
+            0.6,
+            0.35
+          ]
+        },
+        "description": "a green low box",
+        "approach": [
+          4.25,
+          -1.85,
+          -90
+        ]
+      },
+      "banana": {
+        "description": "banana",
+        "position": [
+          -4.9,
+          -1.6,
+          0.12
+        ],
+        "approach": [
+          -4.2,
+          -1.6,
+          180
+        ],
+        "shape": {
+          "type": "asset",
+          "usd": "Props/YCB/Axis_Aligned/011_banana.usd",
+          "yaw": 0
+        }
+      },
+      "mug": {
+        "description": "mug",
+        "position": [
+          4.85,
+          1.6,
+          0.12
+        ],
+        "approach": [
+          4.1,
+          1.6,
+          0
+        ],
+        "shape": {
+          "type": "asset",
+          "usd": "Props/YCB/Axis_Aligned/025_mug.usd",
+          "yaw": 0
+        }
+      },
+      "mustard_bottle": {
+        "description": "mustard bottle",
+        "position": [
+          0.55,
+          2.2,
+          0.0
+        ],
+        "approach": [
+          0.55,
+          1.55,
+          90
+        ],
+        "shape": {
+          "type": "asset",
+          "usd": "Props/YCB/Axis_Aligned/006_mustard_bottle.usd",
+          "yaw": 0
+        }
+      },
+      "teapot": {
+        "description": "teapot",
+        "present_in_sim": false,
+        "approach": null,
+        "position": [
+          5.2,
+          2.4,
+          0.05
+        ]
+      }
+    }
+  },
+  "world": {
+    "entities": {
+      "kitchen": {
+        "kind": "room"
+      },
+      "hall": {
+        "kind": "room"
+      },
+      "office": {
+        "kind": "room"
+      },
+      "kitchen_counter": {
+        "kind": "surface",
+        "in": "kitchen"
+      },
+      "table": {
+        "kind": "surface",
+        "in": "kitchen"
+      },
+      "kitchen_column": {
+        "kind": "surface",
+        "in": "kitchen"
+      },
+      "north_cabinet": {
+        "kind": "surface",
+        "in": "kitchen"
+      },
+      "hall_shelf": {
+        "kind": "surface",
+        "in": "hall"
+      },
+      "hall_crate": {
+        "kind": "surface",
+        "in": "hall"
+      },
+      "hall_low_block": {
+        "kind": "surface",
+        "in": "hall"
+      },
+      "hall_column": {
+        "kind": "surface",
+        "in": "hall"
+      },
+      "office_desk": {
+        "kind": "surface",
+        "in": "office"
+      },
+      "office_divider": {
+        "kind": "surface",
+        "in": "office"
+      },
+      "office_cabinet": {
+        "kind": "surface",
+        "in": "office"
+      },
+      "office_low_box": {
+        "kind": "surface",
+        "in": "office"
+      },
+      "banana": {
+        "kind": "object",
+        "in": "table"
+      },
+      "mug": {
+        "kind": "object",
+        "in": "office_desk"
+      },
+      "mustard_bottle": {
+        "kind": "object",
+        "in": "hall"
+      },
+      "teapot": {
+        "kind": "object",
+        "in": "office"
+      }
+    },
+    "passages": [
+      [
+        "kitchen",
+        "hall"
+      ],
+      [
+        "hall",
+        "office"
+      ]
+    ],
+    "open": [],
+    "robots": {
+      "puppypi_1": {
+        "at": "kitchen"
+      }
+    }
+  }
+}

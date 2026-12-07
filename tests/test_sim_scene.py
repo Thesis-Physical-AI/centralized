@@ -95,6 +95,25 @@ class SimSceneTests(unittest.TestCase):
         world = {"entities": {"lounge": {"kind": "room"}}, "robots": {"puppypi_1": {"at": "lounge"}}}
         self.assertNotIn("interior_walls", generate_scene(world)["room"])
 
+    def test_obstacle_lab_dashboard_and_standalone_scenes_match(self):
+        spec = json.loads((ROOT / "worlds/obstacle_lab.json").read_text())
+        scene = json.loads((ROOT.parent / "decentralised/sim/worlds/obstacle_lab.json").read_text())
+        self.assertEqual(generate_scene(spec["world"],spec["sim"]),scene)
+        self.assertEqual(scene["room"]["size"],[12,6])
+        self.assertEqual(len(scene["room"]["interior_walls"]),6)
+
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_with_drone_puts_the_drone_in_its_spawn_room_for_the_planner():
+    import json
+    from pathlib import Path
+    from sim_scene import generate_scene, with_drone
+    spec = json.loads((Path(__file__).resolve().parents[1] / "worlds/demo_living_room.json").read_text())
+    world = with_drone(spec["world"], spec["sim"])
+    assert world["robots"]["drone_1"] == {"at": "living_room"}
+    assert "drone_1" not in spec["world"]["robots"]  # the stored world is unchanged
+    scene = generate_scene(world, spec["sim"], include_drone=True)
+    assert scene["drone"] == generate_scene(spec["world"], spec["sim"], include_drone=True)["drone"]

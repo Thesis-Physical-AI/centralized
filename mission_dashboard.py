@@ -4,6 +4,7 @@ from copy import deepcopy
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import math
 import os
 from pathlib import Path
 import signal
@@ -12,9 +13,10 @@ from threading import Lock, Thread
 import re
 import time
 import urllib.request
+from urllib.parse import urlsplit, parse_qs
 import uuid
 
-from sim_scene import NoSimRobot, SceneError, generate_scene
+from sim_scene import NoSimRobot, SceneError, generate_scene, with_drone
 from structured_mission_interface import validate_world_context
 from mission_lifecycle import MissionLifecycle, SessionClient
 
@@ -44,6 +46,10 @@ def isaac_sim_fleet(fleet):
         if robot["id"] == "puppypi_1":
             robot["role"] = ("Local Isaac Sim PuppyPi has no manipulator; it supports movement, search "
                              "and inspection only.")
+        elif robot["id"] == "drone_1":
+            robot["role"] = ("Local Isaac Sim quadcopter (only when included in the scene): flies to a viewpoint "
+                             "facing its target and checks it with its camera. Movement, search and inspection "
+                             "only; no payload. It works in parallel with PuppyPi.")
     return filtered
 
 
@@ -239,7 +245,16 @@ class Console:
     # ---- missions
 
     def submit(self, mission, perception, world_id=DEMO_WORLD, backend="isaac_sim", *, recovery=False, automatic_recovery=True,
-               navigator="legacy", map_mode="world"):
+               navigator="legacy", map_mode="world", include_drone=False, scene_only=False, inference_mode="fixed"):
+        if inference_mode not in {"fixed","event"}:
+            raise ValueError("Choose fixed-rate or event-driven inference")
+        if type(include_drone) is not bool or type(scene_only) is not bool:
+            raise ValueError("Drone and scene settings must be booleans")
+        if (include_drone or scene_only) and (backend != "isaac_sim" or navigator == "legacy"):
+            raise ValueError("Drone and scene tests require the ROS 2 simulator backend")
+        if scene_only:
+            mission = "Manual scene test"
+            recovery = False
         if not isinstance(mission, str) or not 1 <= len(mission.strip()) <= 5000:
             raise ValueError("Enter a mission between 1 and 5,000 characters.")
         if perception not in {"vlm", "ground_truth"}:
@@ -257,6 +272,8 @@ class Console:
         if recovery and backend != "isaac_sim":
             raise ValueError("Revision activation is currently supported by the Isaac Sim session backend only")
         world = self.get_world(world_id)
+        if include_drone:
+            generate_scene(world["world"],world["sim"],include_drone=True)
         if backend not in world["backends"]:
             raise ValueError(f"'{world['name']}' cannot run in Isaac Sim: {world['sim_issue']}. "
                              "Choose plan only or external robot.")
@@ -271,6 +288,8 @@ class Console:
             # The world is snapshotted, so editing it mid-run never changes what this run planned against.
             self.job = {"id": identity, "mission": mission.strip(), "perception": perception,
                         "backend": backend, "world": world, "navigator": navigator, "map": map_mode,
+                        "include_drone": include_drone, "scene_only": scene_only,
+                        "inference_mode":inference_mode,
                         "recovery_enabled": recovery, "automatic_recovery": automatic_recovery, "active_revision": 0,
                         "status": "running", "stage": "planning", "completed": [], "results": {},
                         "message": "Gemini is decomposing and allocating the mission.",
@@ -283,6 +302,62 @@ class Console:
         with self.lock:
             self.cancel = True
         return {"ok": True}
+
+    def bench_data(self):
+        with self.lock:
+            job = deepcopy(self.job)
+        if not job:
+            return {"live":False,"robots":{},"map":None}
+        folder = self.output/job["id"]
+        try:
+            data = read_json(folder/"bench/status.json")
+        except (OSError,ValueError):
+            data = {"robots":{},"map":None}
+        data.update(job_id=job["id"],include_drone=job.get("include_drone",False),
+                    live=job["status"]=="running" and time.time()-data.get("stamp",0)<3)
+        if (folder/"sim_world.json").exists():
+            data["scene"] = read_json(folder/"sim_world.json")
+        return data
+
+    def drone_command(self, data):
+        with self.lock:
+            job = deepcopy(self.job)
+        if not job or data.get("job_id")!=job["id"] or job["status"]!="running" or not job.get("include_drone"):
+            raise ValueError("No matching active drone scene")
+        telemetry = self.bench_data()
+        drone = telemetry.get("robots",{}).get("drone_1",{})
+        if not telemetry["live"] or time.time()-drone.get("stamp",0)>3:
+            raise ValueError("Wait for fresh drone telemetry")
+        action = data.get("action")
+        if action not in {"takeoff","land","goto"}:
+            raise ValueError("Choose takeoff, land or goto")
+        command = {"id":uuid.uuid4().hex,"action":action}
+        if action=="goto":
+            position=data.get("position")
+            if not isinstance(position,list) or len(position)!=3 or not all(type(v) in (int,float) and math.isfinite(v) for v in position):
+                raise ValueError("Waypoint needs three finite coordinates")
+            sx,sy=telemetry["scene"]["room"]["size"]
+            if abs(position[0])>sx/2-.5 or abs(position[1])>sy/2-.5 or not .4<=position[2]<=2:
+                raise ValueError("Keep the waypoint inside the arena and altitude between 0.4 and 2 m")
+            if drone.get("flight")!="FLYING":
+                raise ValueError("Take off before sending a waypoint")
+            command["position"]=position
+        if action=="takeoff" and drone.get("flight")!="LANDED":
+            raise ValueError("Drone is already airborne")
+        if action=="land" and drone.get("flight")=="LANDED":
+            raise ValueError("Drone is already landed")
+        pending=self.output/job["id"]/"bench/commands"
+        pending.mkdir(parents=True,exist_ok=True)
+        if len(list(pending.glob('*.json')))>=200:
+            raise ValueError("Flight command limit reached for this test")
+        write_json(pending/(str(time.time_ns())+"-"+command["id"]+".json"),command)
+        return {"queued":True,"id":command["id"]}
+
+    def start_bench_bridge(self, folder):
+        with (folder/"bench-bridge.log").open("w") as log:
+            return subprocess.Popen(["bash","-c",'source /opt/ros/jazzy/setup.bash\nexec python3 "$@"',
+                                     "bench",str(ROOT/"bench_bridge.py"),"--out",str(folder/"bench")],
+                                    cwd=ROOT,stdout=log,stderr=subprocess.STDOUT,start_new_session=True)
 
     def recover(self, data):
         """Queue operator input for the current paused revision, never execute in HTTP threads."""
@@ -331,7 +406,8 @@ class Console:
         if process.poll() is None:
             os.killpg(process.pid, signal.SIGTERM)
             try:
-                process.wait(timeout=8)
+                # run_edge.sh allows 20 s to close detached ROS groups and the bag.
+                process.wait(timeout=30)
             except subprocess.TimeoutExpired:
                 os.killpg(process.pid, signal.SIGKILL)
                 process.wait()
@@ -523,13 +599,7 @@ class Console:
                     time.sleep(0.2)
                 return process.returncode
             finally:
-                if process.poll() is None:
-                    os.killpg(process.pid, signal.SIGTERM)
-                    try:
-                        process.wait(timeout=8)
-                    except subprocess.TimeoutExpired:
-                        os.killpg(process.pid, signal.SIGKILL)
-                        process.wait()
+                self.terminate_process(process)
 
     def ensure_vlm(self, folder):
         if vlm_health()["connected"]:
@@ -557,6 +627,9 @@ class Console:
         with self.lock:
             mission, perception = self.job["mission"], self.job["perception"]
             backend, world = self.job["backend"], deepcopy(self.job["world"])
+            drone_in_plan = self.job.get("include_drone") and not self.job.get("scene_only")
+        if drone_in_plan:  # the planner can allocate the simulated quadcopter; the edge runs it in parallel
+            world["world"] = with_drone(world["world"], world["sim"])
         request = {"mission_id": "M-" + identity, "natural_language": mission, "world": world["world"]}
         (folder / "request.json").write_text(json.dumps(request, indent=2))
         completed, results = [], {}
@@ -568,7 +641,18 @@ class Console:
         def output(name):
             return folder / (name + ".json")
 
+        bridge = None
         try:
+            if self.job.get("scene_only"):
+                scene=generate_scene(world["world"],world["sim"],include_drone=self.job.get("include_drone",False))
+                write_json(folder/"sim_world.json",scene)
+                bridge=self.start_bench_bridge(folder)
+                phase("execution","Scene running. Inspect the maps and cameras; drone flight controls are available when included.")
+                self.command([EDGE/"run_edge.sh","--bench","--world",folder/"sim_world.json",
+                              "--nav",self.job["navigator"],"--map",self.job["map"],"--out",folder/"simulation"],
+                             EDGE,folder,"simulation",3600)
+                self.update(status="stopped",message="Scene closed.")
+                return
             planning_command = [python, ROOT / "reasoning-layer/run_mission.py", "--input", output("request"),
                                 "--handoff-output", output("candidate"), "--output", output("dispatch")]
             if backend == "isaac_sim":
@@ -605,7 +689,8 @@ class Console:
                     self.ensure_vlm(folder)
                 completed.append("perception")
                 # Generate the sim scene from the run's world snapshot; the simulator reads only this file.
-                write_json(folder / "sim_world.json", generate_scene(world["world"], world["sim"]))
+                write_json(folder / "sim_world.json", generate_scene(world["world"], world["sim"],
+                           include_drone=self.job.get("include_drone",False)))
                 phase("execution", "The robot is executing the validated plan in Isaac Sim.")
                 navigator = self.job.get("navigator", "legacy")
                 if navigator == "legacy":  # Isaac Sim, executor and straight-line navigator in one process
@@ -618,6 +703,9 @@ class Console:
                         command += ["--approach", "live"]  # no world-file approach poses in autonomous mode
                 command += ["--dispatch", output("dispatch"), "--world", folder / "sim_world.json",
                             "--plan-revision", "0", "--perceiver", perception, "--out", folder / "simulation"]
+                command += ["--inference-mode",self.job.get("inference_mode","fixed")]
+                if navigator != "legacy":
+                    bridge=self.start_bench_bridge(folder)
                 if perception == "vlm":
                     command.extend(["--approach", "live", "--vlm-url", VLM])
                 if self.job.get("recovery_enabled"):
@@ -667,6 +755,9 @@ class Console:
             self.update(status="stopped", message=str(error), results=results, completed=completed)
         except Exception as error:
             self.update(status="error", message=str(error), results=results, completed=completed)
+        finally:
+            if bridge is not None:
+                self.terminate_process(bridge)
 
 
 def make_handler(console):
@@ -693,6 +784,36 @@ def make_handler(console):
                 self.respond({"job": console.state()})
             elif self.path == "/api/vlm":
                 self.respond(vlm_health())
+            elif self.path == "/bench.js":
+                self.respond((ROOT/"bench.js").read_bytes(),content_type="text/javascript; charset=utf-8")
+            elif self.path == "/bench.css":
+                self.respond((ROOT/"bench.css").read_bytes(),content_type="text/css; charset=utf-8")
+            elif self.path == "/api/telemetry":
+                self.respond(console.bench_data())
+            elif urlsplit(self.path).path == "/api/scene-preview":
+                try:
+                    query=parse_qs(urlsplit(self.path).query)
+                    flag=query.get("drone",["false"])[0]
+                    if flag not in {"true","false"}:
+                        raise ValueError("Drone preview flag must be true or false")
+                    spec=console.get_world(query.get("world",[DEMO_WORLD])[0])
+                    self.respond({"scene":generate_scene(spec["world"],spec["sim"],include_drone=flag=="true")})
+                except (ValueError,KeyError) as error:
+                    self.respond({"error":str(error)},400)
+            elif urlsplit(self.path).path in {"/api/camera","/api/map"}:
+                route=urlsplit(self.path)
+                robot=parse_qs(route.query).get("robot",["puppypi_1"])[0]
+                if robot not in {"puppypi_1","drone_1"}:
+                    self.respond({"error":"Unknown camera"},400)
+                    return
+                with console.lock:
+                    job=deepcopy(console.job)
+                filename=robot+".png" if route.path=="/api/camera" else "map.png"
+                path=console.output/job["id"]/"bench"/filename if job else None
+                if path is None or not path.is_file():
+                    self.respond({"error":"Waiting for sensor frames"},404)
+                else:
+                    self.respond(path.read_bytes(),content_type="image/png")
             elif self.path == "/api/worlds":
                 fleet = console.fleet()
                 self.respond({"worlds": console.list_worlds(), "default": DEMO_WORLD,
@@ -702,7 +823,8 @@ def make_handler(console):
 
         # Request size limits per endpoint; execution reports carry perception traces, so allow more.
         LIMITS = {"/api/missions": 30000, "/api/stop": 30000, "/api/worlds": 200000,
-                  "/api/worlds/delete": 30000, "/api/report": 5_000_000, "/api/recovery": 30000}
+                  "/api/worlds/delete": 30000, "/api/report": 5_000_000, "/api/recovery": 30000,
+                  "/api/scene":30000,"/api/drone":2000}
 
         def do_POST(self):
             origin, local = self.headers.get("Origin"), "http://" + self.headers.get("Host", "")
@@ -731,6 +853,8 @@ def make_handler(console):
                     self.respond(console.receive_report(data.get("job_id"), data.get("report")))
                 elif self.path == "/api/recovery":
                     self.respond(console.recover(data))
+                elif self.path == "/api/drone":
+                    self.respond(console.drone_command(data),202)
                 else:
                     self.respond({"id": console.submit(data.get("mission"), data.get("perception", "vlm"),
                                                        data.get("world", DEMO_WORLD),
@@ -738,7 +862,10 @@ def make_handler(console):
                                                        recovery=data.get("recovery", False),
                                                        automatic_recovery=data.get("automatic_recovery", True),
                                                        navigator=data.get("navigator", "legacy"),
-                                                       map_mode=data.get("map", "world"))}, 202)
+                                                       map_mode=data.get("map", "world"),
+                                                       include_drone=data.get("include_drone",False),
+                                                       inference_mode=data.get("inference_mode","fixed"),
+                                                       scene_only=self.path=="/api/scene")}, 202)
             except (ValueError, TypeError) as error:
                 self.respond({"error": str(error)}, 400)
 
