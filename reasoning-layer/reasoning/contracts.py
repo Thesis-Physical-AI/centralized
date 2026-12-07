@@ -26,11 +26,22 @@ class MissionRequest(StrictModel):
         return self
 
 
+# The Structured Mission Interface accepts exactly these constraint fields (schema.Constraints).
+CONSTRAINT_FIELDS = ("requirements", "allowed_robots", "required_actions", "payload_kg")
+
+
 class MissionTask(StrictModel):
     task_id: str = Field(min_length=1, max_length=100)
     description: str = Field(min_length=1, max_length=4000)
     depends_on: list[str] = Field(default_factory=list, max_length=100)
     constraints: dict[str, Any] = Field(default_factory=dict)
+
+
+def unknown_constraint_fields(tasks) -> list[str]:
+    """Repair feedback for constraint keys the interface would reject; [] if all are supported."""
+    return [f"task {task.task_id}: unsupported constraint fields {sorted(set(task.constraints) - set(CONSTRAINT_FIELDS))}; "
+            f"use only {list(CONSTRAINT_FIELDS)} and put any other requirement into 'requirements' as plain language"
+            for task in tasks if set(task.constraints) - set(CONSTRAINT_FIELDS)]
 
     @model_validator(mode="after")
     def meaningful_strings(self):

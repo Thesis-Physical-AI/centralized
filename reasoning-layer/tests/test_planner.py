@@ -201,3 +201,26 @@ class PlannerTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class InventedConstraintFieldTests(unittest.TestCase):
+    def setUp(self):
+        self.request, self.fleet, self.handoff, self.decision = fixtures()
+
+    def test_invented_constraint_field_is_repaired_with_the_allowed_names(self):
+        # Live failures: "allowed_robot", "required", "required_requirements" passed the planner and were
+        # then rejected by the interface, so no robot was dispatched.
+        bad = deepcopy(self.decision)
+        bad["tasks"][0]["constraints"] = {"required_requirements": ["inspect it"], "allowed_robot": ["puppypi_1"]}
+        provider = FakeProvider(bad, self.decision)
+        outcome = MissionPlanner(provider, max_attempts=2).plan(self.request, self.fleet)
+        self.assertEqual(outcome.attempts, 2)
+        errors = json.dumps(json.loads(provider.calls[1]["prompt"])["repair"]["errors"])
+        self.assertIn("allowed_robot", errors)
+        self.assertIn("allowed_robots", errors)
+
+    def test_supported_constraint_fields_pass(self):
+        good = deepcopy(self.decision)
+        good["tasks"][0]["constraints"] = {"requirements": ["inspect it"], "allowed_robots": ["puppypi_1"]}
+        outcome = MissionPlanner(FakeProvider(good), max_attempts=1).plan(self.request, self.fleet)
+        self.assertEqual(outcome.attempts, 1)

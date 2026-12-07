@@ -8,7 +8,16 @@ from typing import Any, Protocol
 
 from pydantic import ValidationError
 
-from .contracts import ContractError, MissionRequest, ModelDecision, ReplanDecision, active_fleet, generation_schema, parse_json, validate_context
+from .contracts import (ContractError, MissionRequest, ModelDecision, ReplanDecision, active_fleet, generation_schema,
+                        parse_json, unknown_constraint_fields, validate_context)
+
+
+class ConstraintFieldError(ValueError):
+    """A response used constraint fields the Structured Mission Interface does not accept."""
+
+    def __init__(self, messages):
+        super().__init__("; ".join(messages))
+        self.messages = messages
 
 SYSTEM_PROMPT = Path(__file__).with_name("system_prompt.txt").read_text(encoding="utf-8")
 
@@ -90,12 +99,19 @@ class MissionPlanner:
                         raise ContractError(f"Replanned task IDs must start with {prefix}")
                 # Reject non-JSON values inside free-form constraints as well.
                 json.dumps(decision.model_dump(), allow_nan=False)
+                # Gemini's structured output does not forbid extra keys: catch invented constraint fields
+                # (e.g. "allowed_robot", "required") here, where repair can fix them, not at the interface.
+                invented = unknown_constraint_fields(decision.tasks)
+                if invented:
+                    raise ConstraintFieldError(invented)
             except (ValidationError, ValueError, TypeError) as error:
                 if attempt == self.max_attempts:
                     raise GenerationError("Model output failed the task contract after bounded repair.") from None
                 if isinstance(error, ValidationError):
                     details = [{"field": list(item["loc"]), "error": item["msg"]}
                                for item in error.errors(include_input=False, include_url=False)]
+                elif isinstance(error, ConstraintFieldError):
+                    details = [{"error": message} for message in error.messages]
                 else:
                     details = [{"error": "Invalid JSON, task IDs, revision task prefix, or task dependencies."}]
                 # A fresh request carries the original context and validation feedback.

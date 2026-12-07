@@ -49,7 +49,7 @@ def main(argv=None) -> int:
                 "mission_id": request.mission_id,
                 "model": model,
                 "reasoning_reused": handoff is not None,
-                "max_generation_calls": 1 if handoff is not None else 2,
+                "max_generation_calls": 1 if handoff is not None else 3,  # planner (+1 repair) + orchestrator
                 "max_output_tokens_per_call": args.max_output_tokens,
                 "max_prompt_chars_per_call": args.max_prompt_chars,
                 "http_retries": 0,
@@ -60,7 +60,8 @@ def main(argv=None) -> int:
         provider = GeminiProvider(key, model=model, timeout_ms=args.timeout_ms,
                                   max_output_tokens=args.max_output_tokens,
                                   max_prompt_chars=args.max_prompt_chars)
-        pipeline = MissionPipeline(MissionPlanner(provider, max_attempts=1), MissionOrchestrator(provider))
+        # One bounded repair: an invalid planner response gets its validation errors back once.
+        pipeline = MissionPipeline(MissionPlanner(provider, max_attempts=2), MissionOrchestrator(provider))
 
         def save_handoff(accepted):
             if args.handoff_output:

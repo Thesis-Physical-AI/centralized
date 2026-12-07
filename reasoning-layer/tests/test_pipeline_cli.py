@@ -99,7 +99,7 @@ class PipelineCliTests(unittest.TestCase):
         code, stdout, stderr = self.invoke("--dry-run")
         self.assertEqual(code, 0)
         report = json.loads(stdout)
-        self.assertEqual(report["max_generation_calls"], 2)
+        self.assertEqual(report["max_generation_calls"], 3)  # planner, one repair, orchestrator
         self.assertEqual(report["max_output_tokens_per_call"], 2048)
         self.assertFalse(report["sends_robot_commands"])
         provider.assert_not_called()
